@@ -1,0 +1,470 @@
+package uz.maqsad.ovoz
+
+import android.Manifest
+import android.app.ActivityManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.view.KeyEvent
+import java.util.Locale
+
+/** Buyruqlarni bajaradi va ekranda ko'rsatish uchun natija matnini qaytaradi. */
+class Actions(private val ctx: Context, private val langProvider: () -> String) {
+
+    companion object {
+        private val SCROLL_APPS = setOf(
+            "com.instagram.android",
+            "com.zhiliaoapp.musically",
+            "com.ss.android.ugc.trill",
+            "com.facebook.katana",
+            "com.snapchat.android"
+        )
+        private const val A11Y_MSG =
+            "«Maxsus imkoniyatlar» yoqilmagan: ilovada «2. Maxsus imkoniyatlar» tugmasini bosib yoqing."
+    }
+
+    /** Ovoz o'qilayotganda mikrofonni vaqtincha to'xtatish uchun. */
+    var onSpeaking: ((Boolean) -> Unit)? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    init {
+        tts = TextToSpeech(ctx) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        main.post { onSpeaking?.invoke(true) }
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        main.post { onSpeaking?.invoke(false) }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        main.post { onSpeaking?.invoke(false) }
+                    }
+                })
+            }
+        }
+    }
+
+    fun shutdown() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+    }
+
+    fun handle(text: String): String {
+        return try {
+            when (val c = CommandParser.parse(text)) {
+                Cmd.Next -> next()
+                Cmd.Prev -> prev()
+                Cmd.SwipeNext -> swipe(true)
+                Cmd.SwipePrev -> swipe(false)
+                Cmd.Pause -> { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); "Pauza" }
+                Cmd.Play -> { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); "Davom" }
+                Cmd.VolUp -> { volume(AudioManager.ADJUST_RAISE); "Ovoz oshirildi" }
+                Cmd.VolDown -> { volume(AudioManager.ADJUST_LOWER); "Ovoz pasaytirildi" }
+                Cmd.NowPlaying -> nowPlaying()
+                Cmd.TorchOn -> torch(true)
+                Cmd.TorchOff -> torch(false)
+                Cmd.Home -> if (goHome()) "Bosh ekran" else "Bosh ekranga qaytib bo'lmadi"
+                Cmd.Lock -> lockScreen()
+                Cmd.CloseAll -> closeAll()
+                is Cmd.Timer -> timer(c.seconds)
+                is Cmd.OpenApp -> openApp(c.name)
+                is Cmd.CloseApp -> closeApp(c.name)
+                is Cmd.Call -> call(c)
+                Cmd.Unknown -> "Buyruq tanilmadi"
+            }
+        } catch (e: Exception) {
+            "Xato: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    // ---------- Musiqa, ovoz ----------
+
+    private fun mediaKey(code: Int) {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    private fun volume(dir: Int) {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+    }
+
+    private fun isScrollApp(): Boolean = VoiceAccessibilityService.currentPkg in SCROLL_APPS
+
+    private fun next(): String {
+        if (isScrollApp()) return swipe(true)
+        mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+        return "Keyingi"
+    }
+
+    private fun prev(): String {
+        if (isScrollApp()) return swipe(false)
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        return "Orqaga"
+    }
+
+    /** next = true: keyingi (barmoq pastdan tepaga), false: oldingi. */
+    private fun swipe(next: Boolean): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        val ok = svc.swipe(next)
+        return if (ok) (if (next) "Keyingisi (surildi)" else "Oldingisi (surildi)") else "Surib bo'lmadi"
+    }
+
+    private fun listenerEnabled(): Boolean {
+        val s = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: ""
+        return s.contains(ctx.packageName)
+    }
+
+    private fun nowPlaying(): String {
+        if (!listenerEnabled()) {
+            ctx.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return "Ruxsat kerak: ochilgan sozlamada «Ovozli boshqaruv» ni yoqing, keyin qayta so'rang."
+        }
+        val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        val sessions = try {
+            msm.getActiveSessions(ComponentName(ctx, NotifService::class.java))
+        } catch (e: SecurityException) {
+            return "Ruxsat yo'q: ${e.message}"
+        }
+        val ctrl = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: sessions.firstOrNull()
+            ?: return "Hozir hech narsa chalinmayapti."
+        val md = ctrl.metadata
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+        if (title.isNullOrBlank() && artist.isNullOrBlank()) return "Nomi aniqlanmadi (${ctrl.packageName})."
+        val line = listOfNotNull(artist?.takeIf { it.isNotBlank() }, title?.takeIf { it.isNotBlank() })
+            .joinToString(" — ")
+        val say = when (langProvider()) {
+            "ru" -> "Сейчас играет: $line"
+            "tr" -> "Şu an çalıyor: $line"
+            else -> "Hozir chalinayapti: $line"
+        }
+        speak(say)
+        return "♪ $line"
+    }
+
+    // ---------- Taymer, chiroq ----------
+
+    private fun timer(seconds: Int): String {
+        if (seconds <= 0) return "Taymer: necha daqiqa ekanini ayting (masalan: «ikki daqiqaga taymer qo'y»)."
+        val s = seconds.coerceAtMost(86400)
+        val i = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, s)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Ovozli boshqaruv")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            ctx.startActivity(i)
+        } catch (e: Exception) {
+            return "Soat ilovasi taymerni qabul qilmadi."
+        }
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        val parts = buildList {
+            if (h > 0) add("$h soat")
+            if (m > 0) add("$m daqiqa")
+            if (sec > 0) add("$sec soniya")
+        }
+        return "Taymer qo'yildi: ${parts.joinToString(" ")}"
+    }
+
+    private fun torch(on: Boolean): String {
+        val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = cm.cameraIdList.firstOrNull {
+            cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: return "Chiroq (flesh) topilmadi."
+        cm.setTorchMode(id, on)
+        return if (on) "Chiroq yoqildi" else "Chiroq o'chirildi"
+    }
+
+    // ---------- Bosh ekran, qulf ----------
+
+    private fun goHome(): Boolean {
+        val svc = VoiceAccessibilityService.instance
+        if (svc != null && svc.home()) return true
+        return try {
+            ctx.startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun lockScreen(): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        return if (svc.lock()) "Ekran qulflandi" else "Qulflab bo'lmadi (Android 9 yoki yangi kerak)"
+    }
+
+    // ---------- Ilovalarni topish, ochish, yopish ----------
+
+    /** (paket, nomi) yoki null. */
+    private fun findApp(name: String): Pair<String, String>? {
+        val pm = ctx.packageManager
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(q, 0)
+        val forms = AppAliases.forms(name)
+
+        var bestPkg: String? = null
+        var bestLabel = ""
+        var bestScore = 0.0
+        for (ri in apps) {
+            val labelRaw = ri.loadLabel(pm).toString()
+            val label = Text.norm(labelRaw)
+            if (label.isEmpty()) continue
+            for (f in forms) {
+                val s = Text.similarity(f, label)
+                if (s > bestScore) {
+                    bestScore = s
+                    bestPkg = ri.activityInfo.packageName
+                    bestLabel = labelRaw
+                }
+            }
+        }
+        val p = bestPkg
+        if (p == null || bestScore < 0.6) return null
+        return p to bestLabel
+    }
+
+    private fun openApp(name: String): String {
+        val m = findApp(name) ?: return "Ilova topilmadi: «$name»"
+        val launch = ctx.packageManager.getLaunchIntentForPackage(m.first)
+            ?: return "Ochib bo'lmadi: ${m.second}"
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(launch)
+        return "Ochildi: ${m.second}"
+    }
+
+    private fun closeApp(name: String?): String {
+        val pkg: String
+        val label: String
+        if (name.isNullOrBlank()) {
+            pkg = VoiceAccessibilityService.currentPkg
+                ?: return "Qaysi ilovani yopish kerak? Masalan: «telegram yop»."
+            label = labelOf(pkg)
+        } else {
+            val m = findApp(name) ?: return "Ilova topilmadi: «$name»"
+            pkg = m.first
+            label = m.second
+        }
+        if (pkg == ctx.packageName) return "O'zimni yopmayman."
+        val foreground = VoiceAccessibilityService.currentPkg == pkg
+        killLater(listOf(pkg), foreground)
+        return "Yopildi: $label"
+    }
+
+    private fun closeAll(): String {
+        val pm = ctx.packageManager
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val pkgs = pm.queryIntentActivities(q, 0)
+            .filter { (it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+            .map { it.activityInfo.packageName }
+            .filter { it != ctx.packageName }
+            .distinct()
+        killLater(pkgs, true)
+        return "Yopildi: ${pkgs.size} ta ilova (o'zimdan tashqari)"
+    }
+
+    private fun labelOf(pkg: String): String = try {
+        val pm = ctx.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) {
+        pkg
+    }
+
+    /** Ilova ochiq bo'lsa avval Bosh ekranga chiqadi, so'ng fon jarayonini o'chiradi. */
+    private fun killLater(pkgs: List<String>, goHomeFirst: Boolean) {
+        if (goHomeFirst) goHome()
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        for (delay in longArrayOf(800L, 2500L)) {
+            main.postDelayed({
+                pkgs.forEach { runCatching { am.killBackgroundProcesses(it) } }
+            }, delay)
+        }
+    }
+
+    // ---------- Qo'ng'iroq ----------
+
+    private fun scoreName(variants: List<Pair<String, Double>>, contactName: String): Double {
+        val cn = Text.norm(contactName)
+        if (cn.isEmpty()) return 0.0
+        var best = 0.0
+        for ((v, w) in variants) best = maxOf(best, w * Text.similarity(v, cn))
+        return best
+    }
+
+    private class PhoneHit(val score: Double, val name: String, val number: String)
+
+    private fun bestPhone(variants: List<Pair<String, Double>>): PhoneHit? {
+        var best: PhoneHit? = null
+        ctx.contentResolver.query(
+            Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null
+        )?.use { cur ->
+            val ni = cur.getColumnIndex(Phone.DISPLAY_NAME)
+            val pi = cur.getColumnIndex(Phone.NUMBER)
+            while (cur.moveToNext()) {
+                val n = cur.getString(ni) ?: continue
+                val s = scoreName(variants, n)
+                if (s > (best?.score ?: 0.0)) best = PhoneHit(s, n, cur.getString(pi) ?: "")
+            }
+        }
+        val b = best
+        return if (b != null && b.score >= 0.6 && b.number.isNotBlank()) b else null
+    }
+
+    private fun call(c: Cmd.Call): String {
+        if (c.name.isBlank()) {
+            return "Kimga? Masalan: «Alisherga qo'ng'iroq qil» yoki «onamga telegramdan qo'ng'iroq qil»."
+        }
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return "Kontaktlarga ruxsat kerak: ilovada «1. Ruxsatlar» tugmasini bosing."
+        }
+        val variants = NameAliases.variants(c.name)
+        return when (c.chan) {
+            Chan.PHONE -> callPhone(variants, c.name)
+            Chan.WHATSAPP -> callMessenger(
+                variants, c.name, "WhatsApp",
+                if (c.video) "vnd.android.cursor.item/vnd.com.whatsapp.video.call"
+                else "vnd.android.cursor.item/vnd.com.whatsapp.voip.call",
+                listOf("com.whatsapp", "com.whatsapp.w4b")
+            )
+            Chan.TELEGRAM -> callMessenger(
+                variants, c.name, "Telegram",
+                "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call",
+                listOf("org.telegram.messenger", "org.telegram.messenger.web")
+            )
+        }
+    }
+
+    private fun callPhone(variants: List<Pair<String, Double>>, spoken: String): String {
+        val hit = bestPhone(variants) ?: return "Kontakt topilmadi: «$spoken»"
+        val canCall = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val i = Intent(
+            if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL,
+            Uri.parse("tel:" + Uri.encode(hit.number))
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+        return if (canCall) "Qo'ng'iroq: ${hit.name}" else "Raqam terildi (yashil tugmani bosing): ${hit.name}"
+    }
+
+    /** WhatsApp / Telegram: kontaktga biriktirilgan "qo'ng'iroq" qatori orqali to'g'ridan-to'g'ri chaqiradi. */
+    private fun callMessenger(
+        variants: List<Pair<String, Double>>,
+        spoken: String,
+        appName: String,
+        mime: String,
+        pkgs: List<String>
+    ): String {
+        var bestId = -1L
+        var bestName = ""
+        var bestScore = 0.0
+        ctx.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DISPLAY_NAME),
+            "${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(mime),
+            null
+        )?.use { cur ->
+            val ii = cur.getColumnIndex(ContactsContract.Data._ID)
+            val ni = cur.getColumnIndex(ContactsContract.Data.DISPLAY_NAME)
+            while (cur.moveToNext()) {
+                val n = cur.getString(ni) ?: continue
+                val s = scoreName(variants, n)
+                if (s > bestScore) {
+                    bestScore = s
+                    bestId = cur.getLong(ii)
+                    bestName = n
+                }
+            }
+        }
+
+        if (bestId >= 0 && bestScore >= 0.6) {
+            for (p in pkgs) {
+                val i = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(Uri.parse("content://com.android.contacts/data/$bestId"), mime)
+                    .setPackage(p)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    ctx.startActivity(i)
+                    return "$appName qo'ng'irog'i: $bestName"
+                } catch (e: ActivityNotFoundException) {
+                    // keyingi paketni sinaymiz
+                }
+            }
+        }
+
+        // Zaxira: kontakt $appName bilan sinxronlanmagan bo'lsa, chatni ochamiz.
+        val hit = bestPhone(variants) ?: return "Kontakt topilmadi: «$spoken»"
+        val digits = hit.number.filter { it.isDigit() }
+        if (digits.isEmpty()) return "Kontaktda raqam yo'q: ${hit.name}"
+        for (p in pkgs) {
+            val uri = if (appName == "WhatsApp") Uri.parse("https://wa.me/$digits")
+            else Uri.parse("tg://resolve?phone=$digits")
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(p).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "$appName chati ochildi: ${hit.name}. Qo'ng'iroq tugmasini o'zingiz bosing " +
+                    "(kontaktlar $appName bilan sinxronlanmagan)."
+            } catch (e: ActivityNotFoundException) {
+                // keyingi paketni sinaymiz
+            }
+        }
+        return "$appName topilmadi yoki ochilmadi."
+    }
+
+    // ---------- Ovoz bilan javob ----------
+
+    private fun speak(text: String) {
+        val t = tts ?: return
+        if (!ttsReady) return
+        val candidates = when (langProvider()) {
+            "ru" -> listOf(Locale("ru", "RU"))
+            "tr" -> listOf(Locale("tr", "TR"))
+            // Uzbek ovozi bo'lmasa, lotin yozuvini turkcha ovoz yaxshiroq o'qiydi.
+            else -> listOf(Locale("uz", "UZ"), Locale("tr", "TR"))
+        }
+        var ok = false
+        for (l in candidates) {
+            val r = t.setLanguage(l)
+            if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) {
+                ok = true
+                break
+            }
+        }
+        if (!ok) return
+        t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u1")
+    }
+}

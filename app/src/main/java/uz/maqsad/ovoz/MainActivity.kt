@@ -2,301 +2,216 @@ package uz.maqsad.ovoz
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import org.json.JSONObject
-import org.vosk.LibVosk
-import org.vosk.LogLevel
-import org.vosk.Model
-import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.zip.ZipInputStream
 
 /**
- * 1-bosqich: eshitadigan ilova.
- * Tugma bosiladi -> gapirasiz -> eshitilgan matn ekranda chiqadi (o'zbekcha yoki ruscha).
- * Maqsad: Vosk tanish sifatini o'z ovozingizda tekshirish.
+ * Bosh ekran: tilni tanlash, ishga tushirish/to'xtatish va bir martalik ruxsatlarni sozlash.
+ * Eshitish va buyruqlarni bajarish VoiceService (fon xizmati) ichida bo'ladi.
  */
-class MainActivity : Activity(), RecognitionListener {
+class MainActivity : Activity() {
 
-    companion object {
-        private const val SAMPLE_RATE = 16000.0f
-        private const val REQ_AUDIO = 1
-        private val MODEL_URLS = mapOf(
-            "uz" to "https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip",
-            "ru" to "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
-        )
-        private val LANG_NAMES = mapOf("uz" to "O'zbekcha", "ru" to "Русский")
-    }
+    private val langNames = mapOf("uz" to "O'zbekcha", "ru" to "Русский", "tr" to "Türkçe")
+    private val langOrder = listOf("uz", "ru", "tr")
 
-    private var lang = "uz"
-    private var model: Model? = null
-    private var loadedLang: String? = null
-    private var speech: SpeechService? = null
-    private var listening = false
-    private var busy = false
-
-    private lateinit var langButton: Button
-    private lateinit var mainButton: Button
+    private lateinit var langBtn: Button
+    private lateinit var mainBtn: Button
+    private lateinit var permBtn: Button
+    private lateinit var a11yBtn: Button
+    private lateinit var notifBtn: Button
+    private lateinit var overlayBtn: Button
+    private lateinit var batteryBtn: Button
     private lateinit var statusText: TextView
-    private lateinit var resultText: TextView
+    private lateinit var logText: TextView
     private lateinit var scroll: ScrollView
+
+    private var pendingStart = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun mkButton(text: String, onClick: () -> Unit): Button = Button(this).apply {
+        this.text = text
+        setOnClickListener { onClick() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        LibVosk.setLogLevel(LogLevel.WARNINGS)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(32), dp(20), dp(20))
+            setPadding(dp(16), dp(28), dp(16), dp(12))
         }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val title = TextView(this).apply {
-            text = "Ovozli boshqaruv — 1-bosqich"
+        content.addView(TextView(this).apply {
+            text = "Ovozli boshqaruv"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(title)
+        })
 
-        langButton = Button(this).apply {
-            setOnClickListener { switchLang() }
-        }
-        root.addView(langButton)
+        langBtn = mkButton("") { cycleLang() }
+        content.addView(langBtn)
 
-        mainButton = Button(this).apply {
-            textSize = 18f
-            setOnClickListener { onMainButton() }
-        }
-        root.addView(
-            mainButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(72)
-            ).apply { topMargin = dp(12) }
+        mainBtn = mkButton("") { onMainButton() }
+        mainBtn.textSize = 18f
+        content.addView(
+            mainBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)).apply { topMargin = dp(8) }
         )
 
         statusText = TextView(this).apply {
-            textSize = 15f
-            gravity = Gravity.START
-            setPadding(0, dp(12), 0, dp(8))
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(8))
         }
-        root.addView(statusText)
+        content.addView(statusText)
 
-        resultText = TextView(this).apply { textSize = 18f }
-        scroll = ScrollView(this).apply { addView(resultText) }
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        content.addView(TextView(this).apply {
+            text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+
+        permBtn = mkButton("") { requestPermissions(runtimePerms(), 1) }
+        a11yBtn = mkButton("") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        notifBtn = mkButton("") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        overlayBtn = mkButton("") {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             )
-        )
+        }
+        batteryBtn = mkButton("") { openBatterySettings() }
+        for (b in listOf(permBtn, a11yBtn, notifBtn, overlayBtn, batteryBtn)) content.addView(b)
 
+        content.addView(mkButton("Sozlama kulrang bo'lsa: «Cheklangan sozlamalar»ni yoqish") {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
+        })
+
+        logText = TextView(this).apply {
+            textSize = 16f
+            setPadding(0, dp(12), 0, 0)
+        }
+        content.addView(logText)
+
+        scroll = ScrollView(this).apply { addView(content) }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
-        refreshUi()
-        setStatus("Tayyor. Tilni tanlang va tugmani bosing. Birinchi marta model (~50 MB) internetdan yuklanadi.")
     }
 
-    // ---------- UI ----------
-
-    private fun refreshUi() {
-        langButton.text = "Til: ${LANG_NAMES[lang]}  (o'zgartirish)"
-        mainButton.text = if (listening) "To'xtatish" else "Eshitishni boshlash"
-        langButton.isEnabled = !busy
-        mainButton.isEnabled = !busy
+    override fun onResume() {
+        super.onResume()
+        Bus.onChange = { render() }
+        render()
     }
 
-    private fun setStatus(s: String) = runOnUiThread { statusText.text = s }
-
-    private fun appendResult(s: String) = runOnUiThread {
-        resultText.append(s + "\n")
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    override fun onPause() {
+        Bus.onChange = null
+        super.onPause()
     }
 
-    private fun switchLang() {
-        if (listening) stopListening()
-        lang = if (lang == "uz") "ru" else "uz"
-        refreshUi()
-        setStatus("Til almashtirildi: ${LANG_NAMES[lang]}")
+    // ---------- Ruxsatlar ----------
+
+    private fun runtimePerms(): Array<String> {
+        val l = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE
+        )
+        if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
+        return l.toTypedArray()
     }
 
-    private fun onMainButton() {
-        if (listening) {
-            stopListening()
-            setStatus("To'xtatildi.")
-            return
+    private fun permsOk() = runtimePerms().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun micOk() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun notifListenerOk(): Boolean {
+        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+        return s.contains(packageName)
+    }
+
+    private fun batteryOk(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun openBatterySettings() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+            )
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
-            return
-        }
-        startFlow()
     }
 
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_AUDIO) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                startFlow()
-            } else {
-                setStatus("Mikrofon ruxsati berilmadi. Ilova ishlashi uchun ruxsat kerak.")
-            }
-        }
+        if (pendingStart && micOk()) startVoice()
+        pendingStart = false
+        render()
     }
 
-    // ---------- Model + eshitish ----------
+    // ---------- Boshqaruv ----------
 
-    private fun startFlow() {
-        if (model != null && loadedLang == lang) {
-            beginListening()
+    private fun cycleLang() {
+        val next = langOrder[(langOrder.indexOf(Bus.lang) + 1) % langOrder.size]
+        Bus.lang = next
+        if (Bus.running) startVoice()
+        render()
+    }
+
+    private fun onMainButton() {
+        if (Bus.running) {
+            startService(Intent(this, VoiceService::class.java).setAction(VoiceService.ACTION_STOP))
             return
         }
-        busy = true
-        refreshUi()
-        val requested = lang
-        Thread {
-            try {
-                setStatus("Model tayyorlanmoqda...")
-                val dir = ensureModel(requested)
-                setStatus("Model yuklanmoqda xotiraga...")
-                val m = Model(dir.absolutePath)
-                runOnUiThread {
-                    model?.close()
-                    model = m
-                    loadedLang = requested
-                    busy = false
-                    if (lang == requested) beginListening() else refreshUi()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { busy = false; refreshUi() }
-                setStatus("Xato: ${e.javaClass.simpleName}: ${e.message}")
-            }
-        }.start()
+        if (!micOk()) {
+            pendingStart = true
+            requestPermissions(runtimePerms(), 1)
+            return
+        }
+        startVoice()
     }
 
-    private fun beginListening() {
+    private fun startVoice() {
+        val i = Intent(this, VoiceService::class.java)
+            .setAction(VoiceService.ACTION_START)
+            .putExtra(VoiceService.EXTRA_LANG, Bus.lang)
         try {
-            val rec = Recognizer(model, SAMPLE_RATE)
-            speech = SpeechService(rec, SAMPLE_RATE).also { it.startListening(this) }
-            listening = true
-            refreshUi()
-            setStatus("Eshityapman... gapiring (${LANG_NAMES[lang]})")
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         } catch (e: Exception) {
-            setStatus("Eshitishni boshlab bo'lmadi: ${e.message}")
-            refreshUi()
+            Bus.setStatus("Boshlab bo'lmadi: ${e.message}")
         }
     }
 
-    private fun stopListening() {
-        speech?.stop()
-        speech?.shutdown()
-        speech = null
-        listening = false
-        refreshUi()
-    }
+    private fun mark(ok: Boolean) = if (ok) "✓ " else "✗ "
 
-    override fun onDestroy() {
-        super.onDestroy()
-        speech?.shutdown()
-        speech = null
-        model?.close()
-        model = null
-    }
-
-    /** Modelni (zip) yuklab, ochib, filesDir ichiga qo'yadi. Bir marta qilinadi. */
-    private fun ensureModel(l: String): File {
-        val target = File(filesDir, "model-$l")
-        if (File(target, "ready.ok").exists()) return target
-        target.deleteRecursively()
-
-        val zip = File(cacheDir, "model-$l.zip")
-        val conn = URL(MODEL_URLS.getValue(l)).openConnection() as HttpURLConnection
-        conn.connectTimeout = 20000
-        conn.readTimeout = 60000
-        val total = conn.contentLengthLong
-        conn.inputStream.use { input ->
-            zip.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                var lastPct = -1
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    if (total > 0) {
-                        val pct = (done * 100 / total).toInt()
-                        if (pct != lastPct) {
-                            lastPct = pct
-                            setStatus("Model yuklanmoqda: $pct%")
-                        }
-                    }
-                }
-            }
-        }
-
-        setStatus("Model ochilmoqda...")
-        val tmp = File(filesDir, "unpack-$l")
-        tmp.deleteRecursively()
-        tmp.mkdirs()
-        val tmpPath = tmp.canonicalPath + File.separator
-        ZipInputStream(zip.inputStream().buffered()).use { zin ->
-            var e = zin.nextEntry
-            while (e != null) {
-                val f = File(tmp, e.name)
-                if (!f.canonicalPath.startsWith(tmpPath)) throw SecurityException("zip yo'li noto'g'ri")
-                if (e.isDirectory) {
-                    f.mkdirs()
-                } else {
-                    f.parentFile?.mkdirs()
-                    f.outputStream().use { zin.copyTo(it) }
-                }
-                e = zin.nextEntry
-            }
-        }
-        val inner = tmp.listFiles()?.firstOrNull { it.isDirectory }
-            ?: throw IllegalStateException("zip ichida model papkasi topilmadi")
-        if (!inner.renameTo(target)) throw IllegalStateException("modelni ko'chirib bo'lmadi")
-        File(target, "ready.ok").writeText("ok")
-        tmp.deleteRecursively()
-        zip.delete()
-        return target
-    }
-
-    // ---------- Vosk natijalari ----------
-
-    override fun onPartialResult(hypothesis: String?) {
-        val t = hypothesis?.let { runCatching { JSONObject(it).optString("partial") }.getOrNull() }
-        if (!t.isNullOrBlank()) setStatus("... $t")
-    }
-
-    override fun onResult(hypothesis: String?) {
-        val t = hypothesis?.let { runCatching { JSONObject(it).optString("text") }.getOrNull() }
-        if (!t.isNullOrBlank()) appendResult("• $t")
-    }
-
-    override fun onFinalResult(hypothesis: String?) {
-        val t = hypothesis?.let { runCatching { JSONObject(it).optString("text") }.getOrNull() }
-        if (!t.isNullOrBlank()) appendResult("• $t")
-    }
-
-    override fun onError(exception: Exception?) {
-        setStatus("Xato: ${exception?.message}")
-    }
-
-    override fun onTimeout() {
-        setStatus("Vaqt tugadi.")
+    private fun render() {
+        langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
+        mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        permBtn.text = mark(permsOk()) + "1. Ruxsatlar: mikrofon, kontakt, qo'ng'iroq"
+        a11yBtn.text = mark(VoiceAccessibilityService.instance != null) +
+            "2. Maxsus imkoniyatlar (yopish, reels, qulf)"
+        notifBtn.text = mark(notifListenerOk()) + "3. Bildirishnomalarga kirish (musiqa nomi)"
+        overlayBtn.text = mark(Settings.canDrawOverlays(this)) + "4. Boshqa ilovalar ustida (fonda ochish)"
+        batteryBtn.text = mark(batteryOk()) + "5. Batareya cheklovisiz ishlash"
+        statusText.text = Bus.status
+        logText.text = Bus.lines.takeLast(40).joinToString("\n")
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 }

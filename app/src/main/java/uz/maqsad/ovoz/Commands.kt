@@ -1,0 +1,335 @@
+package uz.maqsad.ovoz
+
+/** Qo'ng'iroq kanali. */
+enum class Chan { PHONE, WHATSAPP, TELEGRAM }
+
+/** Buyruq turlari. */
+sealed class Cmd {
+    object Next : Cmd()
+    object Prev : Cmd()
+    object SwipeNext : Cmd()
+    object SwipePrev : Cmd()
+    object Pause : Cmd()
+    object Play : Cmd()
+    object VolUp : Cmd()
+    object VolDown : Cmd()
+    object NowPlaying : Cmd()
+    object TorchOn : Cmd()
+    object TorchOff : Cmd()
+    object Home : Cmd()
+    object Lock : Cmd()
+    object CloseAll : Cmd()
+    object Unknown : Cmd()
+    data class Timer(val seconds: Int) : Cmd()
+    data class OpenApp(val name: String) : Cmd()
+    data class CloseApp(val name: String?) : Cmd()
+    data class Call(val name: String, val chan: Chan, val video: Boolean) : Cmd()
+}
+
+/** Matnni normallashtirish: kirill/turkcha harflar -> oddiy lotin, belgilarni olib tashlash. */
+object Text {
+    private val translit = mapOf(
+        'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "e",
+        'ж' to "j", 'з' to "z", 'и' to "i", 'й' to "y", 'к' to "k", 'л' to "l", 'м' to "m",
+        'н' to "n", 'о' to "o", 'п' to "p", 'р' to "r", 'с' to "s", 'т' to "t", 'у' to "u",
+        'ф' to "f", 'х' to "x", 'ц' to "s", 'ч' to "ch", 'ш' to "sh", 'щ' to "sh", 'ъ' to "",
+        'ы' to "i", 'ь' to "", 'э' to "e", 'ю' to "yu", 'я' to "ya",
+        'ў' to "o", 'қ' to "k", 'ғ' to "g", 'ҳ' to "x",
+        'ı' to "i", 'ç' to "c", 'ş' to "s", 'ğ' to "g", 'ö' to "o", 'ü' to "u"
+    )
+
+    /** Nomlarni solishtirish uchun: faqat lotin harf/raqam, bir xil imlo. */
+    fun norm(s: String): String {
+        val sb = StringBuilder()
+        for (ch in s.lowercase()) {
+            val tr = translit[ch]
+            if (tr != null) sb.append(tr) else if (ch.isLetterOrDigit()) sb.append(ch)
+        }
+        return sb.toString().replace('q', 'k').replace('w', 'v').replace('h', 'x')
+    }
+
+    fun levenshtein(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var prev = IntArray(b.length + 1) { it }
+        var cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            cur[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            val t = prev; prev = cur; cur = t
+        }
+        return prev[b.length]
+    }
+
+    /** 0..1 o'xshashlik. */
+    fun similarity(a: String, b: String): Double {
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        if (a == b) return 1.0
+        if ((a.length >= 3 && b.contains(a)) || (b.length >= 3 && a.contains(b))) return 0.9
+        val d = levenshtein(a, b)
+        return 1.0 - d.toDouble() / maxOf(a.length, b.length)
+    }
+}
+
+/** Ilova nomlari uchun sinonimlar (o'zbekcha, ruscha, inglizcha, turkcha). */
+object AppAliases {
+    private val groups: List<Set<String>> = listOf(
+        listOf("kalkulyator", "kalkulator", "calculator", "калькулятор", "hesap makinesi"),
+        listOf("kamera", "camera", "камера"),
+        listOf("sozlamalar", "sozlama", "settings", "настройки", "nastroyki", "ayarlar"),
+        listOf("youtube", "yutub", "ютуб", "ютьюб"),
+        listOf("telegram", "телеграм", "telegramm"),
+        listOf("whatsapp", "vatsap", "vatsapp", "ватсап", "вотсап", "watsap"),
+        listOf("instagram", "insta", "инстаграм", "instagramm"),
+        listOf("xarita", "karta", "maps", "карты", "google maps", "maks", "map", "harita"),
+        listOf("soat", "clock", "часы", "budilnik", "будильник", "saat"),
+        listOf("galereya", "gallery", "галерея", "photos", "foto", "galeri"),
+        listOf("telefon", "phone", "телефон", "dialer"),
+        listOf("brauzer", "browser", "браузер", "chrome", "xrom", "хром", "tarayici"),
+        listOf("kontaktlar", "contacts", "контакты", "kisiler"),
+        listOf("xabarlar", "messages", "сообщения", "sms", "mesajlar"),
+        listOf("musiqa", "music", "музыка", "muzika", "muzik"),
+        listOf("fayllar", "files", "файлы", "fayl", "dosyalar"),
+        listOf("eslatma", "notes", "заметки", "zametki", "notlar"),
+        listOf("kalendar", "calendar", "календарь", "takvim"),
+        listOf("gmail", "pochta", "почта"),
+        listOf("tiktok", "tik tok", "тикток"),
+        listOf("play market", "google play", "play store", "плей маркет", "plei market")
+    ).map { g -> g.map { Text.norm(it) }.toSet() }
+
+    /** Aytilgan nomning mumkin bo'lgan barcha shakllari. */
+    fun forms(spoken: String): Set<String> {
+        val base = Text.norm(spoken)
+        val out = mutableSetOf(base)
+        for (suf in listOf("ni", "yi", "i")) {
+            if (base.length > suf.length + 3 && base.endsWith(suf)) out.add(base.dropLast(suf.length))
+        }
+        for (f in out.toList()) {
+            for (g in groups) {
+                if (g.any { Text.similarity(f, it) >= 0.6 }) out.addAll(g)
+            }
+        }
+        return out
+    }
+}
+
+/** Kontakt ismini topish: qo'shimchalar (-ga, -ni...) va qarindosh so'zlar. */
+object NameAliases {
+    private val groups: List<Set<String>> = listOf(
+        listOf("ona", "onam", "oyim", "oyijon", "onajon", "mama", "мама", "mamochka", "anne", "anam"),
+        listOf("ota", "otam", "dada", "dadam", "dadajon", "otajon", "papa", "папа", "baba", "babam"),
+        listOf("aka", "akam", "akajon", "brat", "брат", "abi"),
+        listOf("uka", "ukam", "ukajon"),
+        listOf("opa", "opam", "sestra", "сестра", "abla"),
+        listOf("singil", "singlim"),
+        listOf("xotin", "xotinim", "jena", "жена", "esim"),
+        listOf("ustoz", "ustozim", "domla")
+    ).map { g -> g.map { Text.norm(it) }.toSet() }
+
+    /** (shakl, vazn) juftliklari. Vazn qancha yuqori, shuncha ishonchli. */
+    fun variants(spoken: String): List<Pair<String, Double>> {
+        val base = Text.norm(spoken)
+        val out = LinkedHashMap<String, Double>()
+        fun add(s: String, w: Double) {
+            if (s.length >= 2 && (out[s] ?: 0.0) < w) out[s] = w
+        }
+        add(base, 1.0)
+        for (suf in listOf("ga", "ka", "ni", "ning", "dan", "ge", "yi", "na")) {
+            if (base.length > suf.length + 1 && base.endsWith(suf)) add(base.dropLast(suf.length), 0.98)
+        }
+        if (base.length >= 5) {
+            add(base.dropLast(1), 0.9)
+            add(base.dropLast(2), 0.85)
+        }
+        if (base.endsWith("e") || base.endsWith("u")) add(base.dropLast(1) + "a", 0.9)
+        for (v in out.keys.toList()) {
+            for (g in groups) {
+                if (v in g) for (m in g) add(m, 0.95)
+            }
+        }
+        return out.map { it.key to it.value }
+    }
+}
+
+object CommandParser {
+
+    private val nums: Map<String, Int> = mapOf(
+        // o'zbekcha
+        "nol" to 0, "bir" to 1, "bitta" to 1, "ikki" to 2, "uch" to 3, "tort" to 4,
+        "besh" to 5, "olti" to 6, "yetti" to 7, "sakkiz" to 8, "toqqiz" to 9, "on" to 10,
+        "yigirma" to 20, "ottiz" to 30, "qirq" to 40, "ellik" to 50, "oltmish" to 60,
+        "yetmish" to 70, "sakson" to 80, "toqson" to 90,
+        // turkcha
+        "iki" to 2, "dort" to 4, "bes" to 5, "alti" to 6, "yedi" to 7, "sekiz" to 8,
+        "dokuz" to 9, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60,
+        // ruscha
+        "один" to 1, "одну" to 1, "одна" to 1, "два" to 2, "две" to 2, "три" to 3,
+        "четыре" to 4, "пять" to 5, "шесть" to 6, "семь" to 7, "восемь" to 8, "девять" to 9,
+        "десять" to 10, "одиннадцать" to 11, "двенадцать" to 12, "тринадцать" to 13,
+        "четырнадцать" to 14, "пятнадцать" to 15, "шестнадцать" to 16, "семнадцать" to 17,
+        "восемнадцать" to 18, "девятнадцать" to 19, "двадцать" to 20, "тридцать" to 30,
+        "сорок" to 40, "пятьдесят" to 50, "шестьдесят" to 60
+    )
+
+    private val fillers = setOf(
+        "ni", "ga", "ka", "dan", "da", "ilovani", "ilova", "ilovasini", "iltimos", "lutfen",
+        "приложение", "пожалуйста", "uygulamayi", "uygulama", "bilan", "orqali", "uchun",
+        "в", "во", "по", "через", "на", "и", "мне", "men", "menga", "bana"
+    )
+
+    /** Matnni so'zlarga ajratadi: kichik harf, apostroflarsiz ("qo'y" -> "qoy"), turkcha harflar ASCII. */
+    fun tokens(s: String): List<String> {
+        val t = s.lowercase().replace("̇", "").replace('ё', 'е')
+            .replace('ı', 'i').replace('ü', 'u').replace('ö', 'o')
+            .replace('ş', 's').replace('ç', 'c').replace('ğ', 'g').replace('â', 'a')
+            .replace("'", "").replace("’", "").replace("ʻ", "").replace("ʼ", "").replace("`", "")
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+        return t.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    }
+
+    private fun has(tk: List<String>, vararg prefixes: String) =
+        tk.any { t -> prefixes.any { p -> t.startsWith(p) } }
+
+    private fun parseSeconds(tk: List<String>): Int {
+        var total = 0
+        var cur = 0
+        var curSet = false
+        for (t in tk) {
+            val n = t.toIntOrNull() ?: nums[t]
+            if (n != null) {
+                cur += n
+                curSet = true
+                continue
+            }
+            val mult = when {
+                t.startsWith("soat") || t.startsWith("saat") || t.startsWith("час") -> 3600
+                t.startsWith("daqiq") || t.startsWith("dakik") || t.startsWith("minut") || t.startsWith("минут") -> 60
+                t.startsWith("soniy") || t.startsWith("saniy") || t.startsWith("sekund") || t.startsWith("секунд") -> 1
+                else -> null
+            }
+            if (mult != null) {
+                total += (if (curSet) cur else 1) * mult
+                cur = 0
+                curSet = false
+            }
+        }
+        if (curSet) total += cur * 60 // birlik aytilmasa - daqiqa
+        return total
+    }
+
+    private fun isChanWord(t: String) = chanOf(t) != null
+
+    private fun chanOf(t: String): Chan? = when {
+        t.startsWith("telegram") || t.startsWith("телеграм") -> Chan.TELEGRAM
+        t.startsWith("vatsap") || t.startsWith("whatsap") || t.startsWith("watsap") ||
+            t.startsWith("uotsap") || t.startsWith("ватсап") || t.startsWith("вотсап") ||
+            t.startsWith("вацап") -> Chan.WHATSAPP
+        else -> null
+    }
+
+    private fun isCallVerbToken(t: String) =
+        t.startsWith("qongir") || t.startsWith("zvon") || t.startsWith("звон") ||
+            t.startsWith("позвон") || t.startsWith("набер") || t == "call" || t == "ara" ||
+            t.startsWith("arama") || t == "telefon" || t == "qil" || t == "qilib" ||
+            t == "ber" || t == "et" || t == "yap" || t == "video" || t == "видео"
+
+    fun parse(text: String): Cmd {
+        val tk = tokens(text)
+        if (tk.isEmpty()) return Cmd.Unknown
+
+        // 1) "Hozir nima chalinayapti / kim kuylayapti"
+        val ask = has(tk, "kim", "nima", "qanday", "qaysi", "кто", "что", "какая", "какой", "hangi") ||
+            tk.contains("ne")
+        val music = has(
+            tk, "musiq", "muzi", "qoshiq", "qoshik", "kuy", "aytyap", "kuylay", "kuylap",
+            "chal", "музык", "песн", "игра", "поет", "пое", "пой", "трек", "sarki", "cal"
+        )
+        if (ask && music) return Cmd.NowPlaying
+
+        // 2) Taymer
+        if (has(tk, "taymer", "timer", "таймер", "zamanlay", "sayac")) return Cmd.Timer(parseSeconds(tk))
+
+        // 3) Chiroq (flesh)
+        if (has(tk, "chiroq", "fonar", "фонар", "fener")) {
+            val off = has(tk, "ochir", "uchir", "выкл", "погас", "kapat", "sondur")
+            return if (off) Cmd.TorchOff else Cmd.TorchOn
+        }
+
+        // 4) Ovoz balandligi
+        val vol = has(tk, "ovoz", "tovush", "звук", "громк", "ses")
+        if (has(tk, "громч", "прибав", "увелич") ||
+            (vol && has(tk, "oshir", "baland", "kopay", "art"))
+        ) return Cmd.VolUp
+        if (has(tk, "тише", "убав", "уменьш") ||
+            (vol && has(tk, "pasayt", "pasay", "kamayt", "azalt", "kis"))
+        ) return Cmd.VolDown
+
+        // 5) Ekranni qulflash / bosh ekran
+        if (has(tk, "blokir", "qulf", "заблок", "kilitle") ||
+            (has(tk, "ekran", "экран") && has(tk, "ochir", "uchir", "выключ", "kapat", "погас"))
+        ) return Cmd.Lock
+        if ((has(tk, "bosh") && has(tk, "ekran", "sahifa", "menyu")) ||
+            has(tk, "домой", "главн") || (tk.contains("ana") && has(tk, "ekran"))
+        ) return Cmd.Home
+
+        // 6) Ilovani yopish
+        val closeWord = tk.indexOfFirst {
+            it.startsWith("yop") || it.startsWith("закро") || it.startsWith("закры") || it.startsWith("kapat")
+        }
+        if (closeWord >= 0 && !has(tk, "musiq", "muzi", "музык")) {
+            if (has(tk, "hammasini", "hamma", "barcha", "все", "vse", "hepsini", "hepsi")) return Cmd.CloseAll
+            val name = tk.filterIndexed { i, t -> i != closeWord && t !in fillers }.joinToString(" ")
+            return Cmd.CloseApp(name.ifBlank { null })
+        }
+
+        // 7) Qo'ng'iroq
+        val callTrigger = tk.any {
+            it.startsWith("qongir") || it.startsWith("zvon") || it.startsWith("звон") ||
+                it.startsWith("позвон") || it.startsWith("набер") || it == "call" ||
+                it == "ara" || it.startsWith("arama")
+        } || (tk.contains("telefon") && (tk.contains("qil") || tk.contains("qilib") || tk.contains("et")))
+        if (callTrigger && !tk.contains("och") && !tk.contains("ac")) {
+            var chan = Chan.PHONE
+            for (t in tk) chanOf(t)?.let { chan = it }
+            val video = tk.contains("video") || tk.contains("видео")
+            val name = tk.filter { t -> !isCallVerbToken(t) && !isChanWord(t) && t !in fillers }.joinToString(" ")
+            return Cmd.Call(name, chan, video)
+        }
+
+        // 8) Reels / lenta: pastga-tepaga surish
+        if (has(tk, "pastga", "вниз", "asagi")) return Cmd.SwipeNext
+        if (has(tk, "tepaga", "yuqoriga", "вверх", "yukari")) return Cmd.SwipePrev
+
+        // 9) Musiqa boshqaruvi
+        if (has(tk, "keyingi", "keyinchi", "keyin", "следующ", "дальше", "вперед", "sonraki", "ileri")) return Cmd.Next
+        if (has(tk, "orqaga", "oldingi", "avvalgi", "назад", "предыдущ", "прошл", "onceki", "geri")) return Cmd.Prev
+        if (has(tk, "pauza", "toxta", "stop", "стоп", "пауза", "останов", "хватит", "duraklat", "durdur") ||
+            tk.contains("dur")
+        ) return Cmd.Pause
+        if (has(tk, "davom", "play", "pley", "продолж", "devam", "oynat")) return Cmd.Play
+        val musicWord = has(tk, "musiq", "muzi", "музык")
+        if (musicWord && has(tk, "ochir", "uchir", "выключ", "kapat")) return Cmd.Pause
+        if (musicWord && (has(tk, "qoy", "yoq", "включ") || tk.contains("ac") || tk.contains("cal"))) return Cmd.Play
+
+        // 10) Ilova ochish
+        val ruVerb = tk.indexOfFirst {
+            it.startsWith("открой") || it.startsWith("открыть") || it.startsWith("запусти") || it.startsWith("зайди")
+        }
+        if (ruVerb >= 0) {
+            val name = tk.drop(ruVerb + 1).joinToString(" ")
+            if (name.isNotBlank()) return Cmd.OpenApp(name)
+        }
+        var idx = tk.indexOf("och")
+        if (idx < 0) idx = tk.indexOf("ac") // turkcha "aç"
+        if (idx > 0) {
+            val name = tk.subList(0, idx).filter { it !in fillers }.joinToString(" ")
+            if (name.isNotBlank()) return Cmd.OpenApp(name)
+        }
+
+        return Cmd.Unknown
+    }
+}
