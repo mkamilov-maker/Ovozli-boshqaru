@@ -6,8 +6,13 @@ import android.os.Looper
 /** Fon xizmati (VoiceService) bilan ekran (MainActivity) o'rtasidagi oddiy aloqa. Hammasi asosiy oqimda. */
 object Bus {
     val lines = ArrayList<String>()
+
+    @set:JvmName("assignStatus")
     var status: String = "Tayyor."
+
+    @set:JvmName("assignRunning")
     var running = false
+
     var lang = "uz"
     var onChange: (() -> Unit)? = null
 
@@ -34,4 +39,8 @@ object Bus {
             onChange?.invoke()
         }
     }
+
+    fun updateStatus(s: String) = setStatus(s)
+
+    fun updateRunning(r: Boolean) = setRunning(r)
 }
