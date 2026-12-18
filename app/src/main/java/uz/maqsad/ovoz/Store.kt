@@ -1,0 +1,107 @@
+package uz.maqsad.ovoz
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Sozlamalar va o'rgatilgan so'zlar (telefon xotirasida saqlanadi).
+ * - wake: "Jarvis" so'zini model qanday eshitishi (siz o'rgatgan variantlar)
+ * - aliases: model eshitgan ibora -> to'g'ri buyruq (masalan "keyinchi" -> "keyingi")
+ */
+object Store {
+    private var sp: SharedPreferences? = null
+    private var wakeLearned: MutableSet<String>? = null
+    private var aliasMap: MutableMap<String, String>? = null
+
+    /** Standart variantlar (Text.norm shaklida). */
+    private val defaultWake = setOf(
+        "jarvis", "djarvis", "jarvic", "charvis", "jarvi", "carvis",
+        "xarvis", "jarviz", "garvis", "yarvis", "jarvus", "jarvas"
+    )
+
+    fun init(ctx: Context) {
+        if (sp == null) sp = ctx.applicationContext.getSharedPreferences("ovoz", Context.MODE_PRIVATE)
+    }
+
+    // ---------- Oddiy sozlamalar ----------
+
+    var wakeEnabled: Boolean
+        get() = sp?.getBoolean("wake", true) ?: true
+        set(v) { sp?.edit()?.putBoolean("wake", v)?.apply() }
+
+    var speakReplies: Boolean
+        get() = sp?.getBoolean("speak", true) ?: true
+        set(v) { sp?.edit()?.putBoolean("speak", v)?.apply() }
+
+    /** "Jarvis" dan keyin buyruq kutish vaqti (soniya). */
+    var windowSec: Int
+        get() = sp?.getInt("window", 6) ?: 6
+        set(v) { sp?.edit()?.putInt("window", v.coerceIn(3, 20))?.apply() }
+
+    /** Shundan past ishonchli natijalar e'tiborsiz qoldiriladi (shovqin). */
+    var minConf: Float
+        get() = sp?.getFloat("minconf", 0.35f) ?: 0.35f
+        set(v) { sp?.edit()?.putFloat("minconf", v.coerceIn(0f, 0.95f))?.apply() }
+
+    // ---------- "Jarvis" variantlari ----------
+
+    private fun loadWake(): MutableSet<String> {
+        wakeLearned?.let { return it }
+        val s = mutableSetOf<String>()
+        try {
+            val arr = JSONArray(sp?.getString("wake_learned", "[]") ?: "[]")
+            for (i in 0 until arr.length()) s.add(arr.getString(i))
+        } catch (e: Exception) {
+            // buzilgan ma'lumot bo'lsa, bo'sh boshlaymiz
+        }
+        wakeLearned = s
+        return s
+    }
+
+    fun wakeSet(): Set<String> = defaultWake + loadWake()
+
+    fun addWake(norm: String) {
+        if (norm.length < 3 || norm.length > 24) return
+        val s = loadWake()
+        if (s.size >= 80) return
+        s.add(norm)
+        sp?.edit()?.putString("wake_learned", JSONArray(s.toList()).toString())?.apply()
+    }
+
+    // ---------- Buyruq variantlari ----------
+
+    private fun loadAliases(): MutableMap<String, String> {
+        aliasMap?.let { return it }
+        val m = LinkedHashMap<String, String>()
+        try {
+            val o = JSONObject(sp?.getString("aliases", "{}") ?: "{}")
+            for (k in o.keys()) m[k] = o.getString(k)
+        } catch (e: Exception) {
+            // buzilgan ma'lumot bo'lsa, bo'sh boshlaymiz
+        }
+        aliasMap = m
+        return m
+    }
+
+    fun aliases(): Map<String, String> = loadAliases()
+
+    fun addAlias(heard: String, canonical: String) {
+        if (heard.isBlank() || heard == canonical) return
+        val m = loadAliases()
+        if (m.size >= 600 && !m.containsKey(heard)) return
+        m[heard] = canonical
+        val o = JSONObject()
+        for ((k, v) in m) o.put(k, v)
+        sp?.edit()?.putString("aliases", o.toString())?.apply()
+    }
+
+    fun learnedCount(): Int = loadWake().size + loadAliases().size
+
+    fun clearLearned() {
+        wakeLearned = mutableSetOf()
+        aliasMap = LinkedHashMap()
+        sp?.edit()?.remove("wake_learned")?.remove("aliases")?.apply()
+    }
+}

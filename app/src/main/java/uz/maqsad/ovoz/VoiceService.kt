@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
+import android.media.AudioManager
+import android.media.ToneGenerator
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -29,6 +32,7 @@ class VoiceService : Service(), RecognitionListener {
     companion object {
         const val ACTION_START = "uz.maqsad.ovoz.START"
         const val ACTION_STOP = "uz.maqsad.ovoz.STOP"
+        const val ACTION_TEACH = "uz.maqsad.ovoz.TEACH"
         const val EXTRA_LANG = "lang"
         private const val CHANNEL_ID = "voice"
         private const val NOTIF_ID = 1
@@ -49,13 +53,30 @@ class VoiceService : Service(), RecognitionListener {
     @Volatile
     private var stopped = false
 
+    // "Jarvis" oynasi
+    private var armedUntil = 0L
+    private var armPending = false
+
+    // O'rgatish rejimi
+    private var teaching = false
+    private var pendingTeach = false
+    private var teachItems: List<Say.TeachItem> = emptyList()
+    private var teachPos = 0
+    private var teachSamples = 0
+    private var teachMisses = 0
+    private val teachTimeout = Runnable { onTeachTimeout() }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         LibVosk.setLogLevel(LogLevel.WARNINGS)
+        Store.init(this)
         actions = Actions(this) { lang }
-        actions.onSpeaking = { speaking -> speech?.setPause(speaking) }
+        actions.onSpeaking = { speaking ->
+            speech?.setPause(speaking)
+            if (!speaking) onSpeechDone()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -64,16 +85,17 @@ class VoiceService : Service(), RecognitionListener {
             return START_NOT_STICKY
         }
         stopped = false
+        if (intent?.action == ACTION_TEACH) pendingTeach = true
         lang = intent?.getStringExtra(EXTRA_LANG) ?: lang
         Bus.lang = lang
         try {
             startForegroundCompat()
         } catch (e: Exception) {
-            Bus.setStatus("Fon rejimini boshlab bo'lmadi: ${e.message}")
+            Bus.updateStatus("Fon rejimini boshlab bo'lmadi: ${e.message}")
             stopAll()
             return START_NOT_STICKY
         }
-        Bus.setRunning(true)
+        Bus.updateRunning(true)
         startListeningFlow()
         return START_STICKY
     }
@@ -118,11 +140,11 @@ class VoiceService : Service(), RecognitionListener {
         if (loading) return
         loading = true
         val requested = lang
-        Bus.setStatus("Model tayyorlanmoqda...")
+        Bus.updateStatus("Model tayyorlanmoqda...")
         Thread {
             try {
-                val dir = ModelManager.ensure(this, requested) { Bus.setStatus(it) }
-                Bus.setStatus("Model xotiraga yuklanmoqda...")
+                val dir = ModelManager.ensure(this, requested) { Bus.updateStatus(it) }
+                Bus.updateStatus("Model xotiraga yuklanmoqda...")
                 val m = Model(dir.absolutePath)
                 main.post {
                     loading = false
@@ -137,7 +159,7 @@ class VoiceService : Service(), RecognitionListener {
                 }
             } catch (e: Exception) {
                 main.post { loading = false }
-                Bus.setStatus("Xato: ${e.javaClass.simpleName}: ${e.message}")
+                Bus.updateStatus("Xato: ${e.javaClass.simpleName}: ${e.message}")
                 main.post { stopAll() }
             }
         }.start()
@@ -146,10 +168,17 @@ class VoiceService : Service(), RecognitionListener {
     private fun begin() {
         try {
             val rec = Recognizer(model, SAMPLE_RATE)
+            rec.setWords(true)
             speech = SpeechService(rec, SAMPLE_RATE).also { it.startListening(this) }
-            Bus.setStatus("Eshityapman... gapiring")
+            Bus.updateStatus(
+                if (Store.wakeEnabled) "Eshityapman... avval «Jarvis» deng" else "Eshityapman... gapiring"
+            )
+            if (pendingTeach) {
+                pendingTeach = false
+                startTeach()
+            }
         } catch (e: Exception) {
-            Bus.setStatus("Eshitishni boshlab bo'lmadi: ${e.message}")
+            Bus.updateStatus("Eshitishni boshlab bo'lmadi: ${e.message}")
             stopAll()
         }
     }
@@ -163,18 +192,19 @@ class VoiceService : Service(), RecognitionListener {
     private fun stopAll() {
         stopped = true
         stopSpeech()
-        Bus.setRunning(false)
-        Bus.setStatus("To'xtatildi.")
+        Bus.updateRunning(false)
+        Bus.updateStatus("To'xtatildi.")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(teachTimeout)
         stopSpeech()
         model?.close()
         model = null
         actions.shutdown()
-        Bus.setRunning(false)
+        Bus.updateRunning(false)
         super.onDestroy()
     }
 
@@ -182,27 +212,230 @@ class VoiceService : Service(), RecognitionListener {
 
     override fun onPartialResult(hypothesis: String?) {
         val t = hypothesis?.let { runCatching { JSONObject(it).optString("partial") }.getOrNull() }
-        if (!t.isNullOrBlank()) Bus.setStatus("... $t")
+        if (!t.isNullOrBlank()) Bus.updateStatus("... $t")
     }
 
     override fun onResult(hypothesis: String?) {
-        val t = hypothesis?.let { runCatching { JSONObject(it).optString("text") }.getOrNull() }
-        if (!t.isNullOrBlank()) {
-            Bus.addLine("• $t")
-            Bus.addLine("    → " + actions.handle(t))
+        if (hypothesis == null) return
+        val o = runCatching { JSONObject(hypothesis) }.getOrNull() ?: return
+        val text = o.optString("text")
+        if (text.isBlank()) return
+        // So'zlarning o'rtacha ishonchliligi (0..1); ma'lumot bo'lmasa 1.
+        var conf = 1.0
+        val arr = o.optJSONArray("result")
+        if (arr != null && arr.length() > 0) {
+            var sum = 0.0
+            for (i in 0 until arr.length()) sum += arr.getJSONObject(i).optDouble("conf", 1.0)
+            conf = sum / arr.length()
         }
+        handleUtterance(text, conf)
     }
 
     override fun onFinalResult(hypothesis: String?) {
-        val t = hypothesis?.let { runCatching { JSONObject(it).optString("text") }.getOrNull() }
-        if (!t.isNullOrBlank()) Bus.addLine("• $t")
+        // To'xtatilganda keladigan oxirgi natija: buyruq sifatida bajarilmaydi.
     }
 
     override fun onError(exception: Exception?) {
-        Bus.setStatus("Xato: ${exception?.message}")
+        Bus.updateStatus("Xato: ${exception?.message}")
     }
 
     override fun onTimeout() {
-        Bus.setStatus("Vaqt tugadi.")
+        Bus.updateStatus("Vaqt tugadi.")
+    }
+
+    // ---------- Jarvis va buyruqlar ----------
+
+    private fun handleUtterance(text: String, conf: Double) {
+        val tk = CommandParser.tokens(text)
+        if (tk.isEmpty()) return
+
+        if (teaching) {
+            onTeachSample(text, tk)
+            return
+        }
+
+        if (!Store.wakeEnabled) {
+            Bus.addLine("• $text")
+            runCommand(text, conf)
+            return
+        }
+
+        val now = SystemClock.elapsedRealtime()
+        val wi = Resolver.wakeEnd(tk)
+
+        if (now < armedUntil) {
+            armedUntil = 0
+            Bus.addLine("• $text")
+            val rest = if (wi >= 0) tk.drop(wi + 1).joinToString(" ") else text
+            if (rest.isBlank()) armWindow() else runCommand(rest, conf)
+            return
+        }
+
+        if (wi < 0) {
+            Bus.addLine("· $text")
+            return
+        }
+        if (conf < Store.minConf) {
+            Bus.addLine("· $text (ishonch past)")
+            return
+        }
+        Bus.addLine("• $text")
+        val rest = tk.drop(wi + 1).joinToString(" ")
+        if (rest.isBlank()) armWindow() else runCommand(rest, conf)
+    }
+
+    /** "Eshitaman" deb, keyingi gapni buyruq sifatida kutadi. */
+    private fun armWindow() {
+        if (Store.speakReplies) {
+            armPending = true
+            val started = actions.speak(Say.ack(lang))
+            if (!started) {
+                armPending = false
+                armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+            } else {
+                // Xavfsizlik: ovoz tugash xabari kelmasa ham oyna ochiladi.
+                main.postDelayed({
+                    if (armPending) {
+                        armPending = false
+                        armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+                    }
+                }, 4000)
+            }
+        } else {
+            beep()
+            armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+        }
+    }
+
+    private fun beep() {
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+            main.postDelayed({ tg.release() }, 400)
+        } catch (e: Exception) {
+            // ovoz signali bo'lmasa ham ishlayveradi
+        }
+    }
+
+    private fun onSpeechDone() {
+        if (armPending) {
+            armPending = false
+            armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+        }
+        if (teaching) armTeachTimer()
+    }
+
+    private fun runCommand(text: String, conf: Double) {
+        val canon = Resolver.resolve(text)
+        val cmd = CommandParser.parse(canon)
+        if (cmd == Cmd.Unknown || conf < Store.minConf) {
+            Bus.addLine("    → tanilmadi")
+            if (Store.wakeEnabled) {
+                if (Store.speakReplies) {
+                    armPending = true
+                    if (!actions.speak(Say.again(lang))) {
+                        armPending = false
+                        armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+                    }
+                } else {
+                    beep()
+                    armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+                }
+            }
+            return
+        }
+        when (cmd) {
+            Cmd.Teach -> {
+                Bus.addLine("    → o'rgatish")
+                startTeach()
+                return
+            }
+            Cmd.Help -> {
+                Bus.addLine("    → buyruqlar ro'yxati")
+                actions.speak(Say.help(lang))
+                return
+            }
+            else -> {}
+        }
+        actions.spokeThisTurn = false
+        val r = actions.run(cmd)
+        Bus.addLine("    → $r")
+        if (Store.speakReplies && !actions.spokeThisTurn) actions.speak(Say.reply(lang, r))
+        val repeatable = cmd == Cmd.VolUp || cmd == Cmd.VolDown || cmd == Cmd.Next ||
+            cmd == Cmd.Prev || cmd == Cmd.SwipeNext || cmd == Cmd.SwipePrev
+        if (repeatable && Store.wakeEnabled) {
+            // Ketma-ket takrorlash uchun oyna yana ochiq qoladi.
+            if (actions.spokeThisTurn) armPending = true
+            else armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
+        }
+    }
+
+    // ---------- O'rgatish ----------
+
+    private fun startTeach() {
+        teachItems = Say.teachItems(lang)
+        teachPos = 0
+        teachSamples = 0
+        teachMisses = 0
+        teaching = true
+        armedUntil = 0
+        Bus.addLine("— O'rgatish boshlandi —")
+        speakOrWait(Say.teachStart(lang) + " " + Say.teachPrompt(lang, teachItems[0]))
+    }
+
+    private fun speakOrWait(text: String) {
+        // Ovoz bo'lmasa, vaqt hisoblagichini darhol boshlaymiz.
+        if (!actions.speak(text)) armTeachTimer()
+    }
+
+    private fun armTeachTimer() {
+        main.removeCallbacks(teachTimeout)
+        main.postDelayed(teachTimeout, 9000)
+    }
+
+    private fun onTeachTimeout() {
+        if (!teaching) return
+        teachMisses++
+        if (teachMisses >= 2) {
+            finishTeach(false)
+        } else {
+            speakOrWait(Say.teachPrompt(lang, teachItems[teachPos]))
+        }
+    }
+
+    private fun onTeachSample(text: String, tk: List<String>) {
+        main.removeCallbacks(teachTimeout)
+        if (Say.isCancel(tk)) {
+            finishTeach(false)
+            return
+        }
+        teachMisses = 0
+        val item = teachItems[teachPos]
+        Bus.addLine("  ✎ $text")
+        if (item.wake) {
+            val joined = Text.norm(tk.joinToString(""))
+            Store.addWake(joined)
+        } else {
+            Store.addAlias(tk.joinToString(" "), item.canon)
+        }
+        teachSamples++
+        if (teachSamples < 3) {
+            speakOrWait(Say.more(lang))
+            return
+        }
+        teachSamples = 0
+        teachPos++
+        if (teachPos >= teachItems.size) {
+            finishTeach(true)
+        } else {
+            speakOrWait(Say.teachPrompt(lang, teachItems[teachPos]))
+        }
+    }
+
+    private fun finishTeach(done: Boolean) {
+        main.removeCallbacks(teachTimeout)
+        teaching = false
+        Bus.addLine(if (done) "— O'rgatish tugadi —" else "— O'rgatish to'xtatildi —")
+        actions.speak(if (done) Say.teachDone(lang) else Say.teachStopped(lang))
     }
 }

@@ -32,6 +32,10 @@ class MainActivity : Activity() {
     private lateinit var notifBtn: Button
     private lateinit var overlayBtn: Button
     private lateinit var batteryBtn: Button
+    private lateinit var wakeBtn: Button
+    private lateinit var speakBtn: Button
+    private lateinit var teachBtn: Button
+    private lateinit var clearBtn: Button
     private lateinit var statusText: TextView
     private lateinit var logText: TextView
     private lateinit var scroll: ScrollView
@@ -47,6 +51,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Store.init(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -75,6 +80,22 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(8))
         }
         content.addView(statusText)
+
+        wakeBtn = mkButton("") {
+            Store.wakeEnabled = !Store.wakeEnabled
+            if (Bus.running) startVoice()
+            render()
+        }
+        speakBtn = mkButton("") {
+            Store.speakReplies = !Store.speakReplies
+            render()
+        }
+        teachBtn = mkButton("") { startTeaching() }
+        clearBtn = mkButton("") {
+            Store.clearLearned()
+            render()
+        }
+        for (b in listOf(wakeBtn, speakBtn, teachBtn, clearBtn)) content.addView(b)
 
         content.addView(TextView(this).apply {
             text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
@@ -195,7 +216,22 @@ class MainActivity : Activity() {
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         } catch (e: Exception) {
-            Bus.setStatus("Boshlab bo'lmadi: ${e.message}")
+            Bus.updateStatus("Boshlab bo'lmadi: ${e.message}")
+        }
+    }
+
+    private fun startTeaching() {
+        if (!micOk()) {
+            requestPermissions(runtimePerms(), 1)
+            return
+        }
+        val i = Intent(this, VoiceService::class.java)
+            .setAction(VoiceService.ACTION_TEACH)
+            .putExtra(VoiceService.EXTRA_LANG, Bus.lang)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (e: Exception) {
+            Bus.updateStatus("Boshlab bo'lmadi: ${e.message}")
         }
     }
 
@@ -204,6 +240,10 @@ class MainActivity : Activity() {
     private fun render() {
         langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
         mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        wakeBtn.text = "Jarvis rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «Jarvis» deng)" else "o'chirilgan (hamma gap buyruq)"
+        speakBtn.text = "Javoblarni ovozda aytish: " + if (Store.speakReplies) "HA" else "yo'q (faqat signal)"
+        teachBtn.text = "O'rgatish: Jarvis va buyruqlarni o'z talaffuzimga"
+        clearBtn.text = "O'rgatilganlarni tozalash (${Store.learnedCount()} ta)"
         permBtn.text = mark(permsOk()) + "1. Ruxsatlar: mikrofon, kontakt, qo'ng'iroq"
         a11yBtn.text = mark(VoiceAccessibilityService.instance != null) +
             "2. Maxsus imkoniyatlar (yopish, reels, qulf)"

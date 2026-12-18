@@ -20,6 +20,10 @@ sealed class Cmd {
     object Lock : Cmd()
     object CloseAll : Cmd()
     object Unknown : Cmd()
+    object Teach : Cmd()
+    object Help : Cmd()
+    object Time : Cmd()
+    object Battery : Cmd()
     data class Timer(val seconds: Int) : Cmd()
     data class OpenApp(val name: String) : Cmd()
     data class CloseApp(val name: String?) : Cmd()
@@ -241,6 +245,14 @@ object CommandParser {
         val tk = tokens(text)
         if (tk.isEmpty()) return Cmd.Unknown
 
+        // 0) Yordamchi buyruqlar: o'rgatish, ro'yxat, batareya
+        if (has(tk, "orgat", "обуч", "ogret")) return Cmd.Teach
+        if (has(tk, "buyruqlar", "команд", "komutlar", "помощ", "yardim")) return Cmd.Help
+        if ((has(tk, "qila") && has(tk, "nima", "ola")) || has(tk, "умеешь", "yapabil") ||
+            (tk.contains("ne") && has(tk, "yapabil"))
+        ) return Cmd.Help
+        if (has(tk, "batareya", "zaryad", "батаре", "заряд", "sarj") || tk.contains("pil")) return Cmd.Battery
+
         // 1) "Hozir nima chalinayapti / kim kuylayapti"
         val ask = has(tk, "kim", "nima", "qanday", "qaysi", "кто", "что", "какая", "какой", "hangi") ||
             tk.contains("ne")
@@ -252,6 +264,11 @@ object CommandParser {
 
         // 2) Taymer
         if (has(tk, "taymer", "timer", "таймер", "zamanlay", "sayac")) return Cmd.Timer(parseSeconds(tk))
+
+        // 2b) Vaqt
+        if (has(tk, "vaqt", "vaxt", "врем") ||
+            (has(tk, "soat", "saat", "час") && has(tk, "nech", "kac", "qanch", "котор", "сколько"))
+        ) return Cmd.Time
 
         // 3) Chiroq (flesh)
         if (has(tk, "chiroq", "fonar", "фонар", "fener")) {

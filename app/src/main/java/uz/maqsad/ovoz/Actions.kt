@@ -76,9 +76,14 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         tts = null
     }
 
-    fun handle(text: String): String {
+    fun handle(text: String): String = run(CommandParser.parse(text))
+
+    /** true bo'lsa, shu buyruq davomida ovozli javob allaqachon aytilgan. */
+    var spokeThisTurn = false
+
+    fun run(cmd: Cmd): String {
         return try {
-            when (val c = CommandParser.parse(text)) {
+            when (val c = cmd) {
                 Cmd.Next -> next()
                 Cmd.Prev -> prev()
                 Cmd.SwipeNext -> swipe(true)
@@ -97,11 +102,32 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 is Cmd.OpenApp -> openApp(c.name)
                 is Cmd.CloseApp -> closeApp(c.name)
                 is Cmd.Call -> call(c)
+                Cmd.Time -> timeNow()
+                Cmd.Battery -> batteryNow()
+                Cmd.Teach, Cmd.Help -> "—"
                 Cmd.Unknown -> "Buyruq tanilmadi"
             }
         } catch (e: Exception) {
             "Xato: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    // ---------- Vaqt, batareya ----------
+
+    private fun timeNow(): String {
+        val c = java.util.Calendar.getInstance()
+        val hhmm = String.format(Locale.US, "%d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+        val r = Say.time(langProvider(), hhmm)
+        speak(r)
+        return r
+    }
+
+    private fun batteryNow(): String {
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val r = Say.battery(langProvider(), pct)
+        speak(r)
+        return r
     }
 
     // ---------- Musiqa, ovoz ----------
@@ -447,9 +473,12 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
 
     // ---------- Ovoz bilan javob ----------
 
-    private fun speak(text: String) {
-        val t = tts ?: return
-        if (!ttsReady) return
+    val canSpeak: Boolean get() = ttsReady
+
+    /** Matnni ovozda aytadi. Aytish boshlangan bo'lsa true. */
+    fun speak(text: String): Boolean {
+        val t = tts ?: return false
+        if (!ttsReady) return false
         val candidates = when (langProvider()) {
             "ru" -> listOf(Locale("ru", "RU"))
             "tr" -> listOf(Locale("tr", "TR"))
@@ -464,7 +493,8 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 break
             }
         }
-        if (!ok) return
-        t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u1")
+        if (!ok) return false
+        spokeThisTurn = true
+        return t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u1") == TextToSpeech.SUCCESS
     }
 }
