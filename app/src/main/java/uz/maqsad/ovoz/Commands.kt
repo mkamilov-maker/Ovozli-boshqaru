@@ -24,6 +24,13 @@ sealed class Cmd {
     object Help : Cmd()
     object Time : Cmd()
     object Battery : Cmd()
+    object Answer : Cmd()
+    object Reject : Cmd()
+    object ReadMsg : Cmd()
+    object Reply : Cmd()
+    object Sos : Cmd()
+    data class SetSos(val name: String) : Cmd()
+    data class Search(val kind: String, val query: String) : Cmd()
     data class Timer(val seconds: Int) : Cmd()
     data class OpenApp(val name: String) : Cmd()
     data class CloseApp(val name: String?) : Cmd()
@@ -253,6 +260,56 @@ object CommandParser {
         ) return Cmd.Help
         if (has(tk, "batareya", "zaryad", "батаре", "заряд", "sarj") || tk.contains("pil")) return Cmd.Battery
 
+        // 0b) Favqulodda kontakt, SOS, xabarlar
+        if (has(tk, "favqulodda", "экстрен", "acil")) {
+            val skip = listOf(
+                "favqulodda", "экстрен", "acil", "kontakt", "контакт", "kisi", "ornat", "qoy",
+                "tanla", "belgila", "установ", "сохран", "ayarla"
+            )
+            val name = tk.filter { t -> skip.none { t.startsWith(it) } && t !in fillers }.joinToString(" ")
+            return Cmd.SetSos(name)
+        }
+        if (has(tk, "yordam", "помогит", "спасит", "imdat") || tk.contains("sos") || tk.contains("сос")) {
+            return Cmd.Sos
+        }
+        if (has(tk, "yoz", "напиш", "yaz") &&
+            has(tk, "javob", "ответ", "cevap", "xabar", "сообщ", "mesaj")
+        ) return Cmd.Reply
+        if (has(tk, "xabar", "сообщен", "mesaj", "smslar") &&
+            has(tk, "oqi", "прочит", "oku", "ayt", "eshit", "bormi", "kelgan", "yangi", "новые")
+        ) return Cmd.ReadMsg
+
+        // 0c) Qidirish: "youtubeda ... qidir", "... qo'shig'ini qo'y"
+        val searchVerb = has(tk, "qidir", "izla", "найд", "поищ", "ищи", "arastir")
+        val songPlay = has(tk, "qoshig", "песн") && has(tk, "qoy", "включ")
+        if (searchVerb || songPlay) {
+            var kind: String? = if (songPlay) "youtube" else null
+            for (t in tk) {
+                if (kind != null) break
+                kind = when {
+                    t.startsWith("youtub") || t.startsWith("yutub") || t.startsWith("ютуб") -> "youtube"
+                    t.startsWith("xarita") || t.startsWith("karta") || t.startsWith("карт") ||
+                        t.startsWith("harita") || t.startsWith("maps") -> "maps"
+                    t.startsWith("internet") || t.startsWith("google") || t.startsWith("gugl") ||
+                        t.startsWith("гугл") || t.startsWith("интернет") -> "web"
+                    else -> null
+                }
+            }
+            if (kind == null) {
+                kind = if (has(tk, "qoshiq", "qoshig", "video", "видео", "песн", "musiq")) "youtube" else "web"
+            }
+            val drop = listOf(
+                "youtub", "yutub", "ютуб", "xarita", "karta", "карт", "harita", "maps",
+                "internet", "google", "gugl", "гугл", "интернет",
+                "qidir", "izla", "найд", "поищ", "ищи", "arastir", "qoy", "включ"
+            )
+            val q = tk.filter { t ->
+                drop.none { t.startsWith(it) } && t !in fillers &&
+                    !(songPlay && (t.startsWith("qoshig") || t.startsWith("песн")))
+            }.joinToString(" ")
+            return Cmd.Search(kind!!, q)
+        }
+
         // 1) "Hozir nima chalinayapti / kim kuylayapti"
         val ask = has(tk, "kim", "nima", "qanday", "qaysi", "кто", "что", "какая", "какой", "hangi") ||
             tk.contains("ne")
@@ -279,11 +336,18 @@ object CommandParser {
         // 4) Ovoz balandligi
         val vol = has(tk, "ovoz", "tovush", "звук", "громк", "ses")
         if (has(tk, "громч", "прибав", "увелич") ||
-            (vol && has(tk, "oshir", "baland", "kopay", "art"))
+            (vol && has(tk, "oshir", "baland", "kopay", "art", "kotar"))
         ) return Cmd.VolUp
         if (has(tk, "тише", "убав", "уменьш") ||
             (vol && has(tk, "pasayt", "pasay", "kamayt", "azalt", "kis"))
         ) return Cmd.VolDown
+
+        // 4b) Kiruvchi qo'ng'iroqni ko'tarish / rad etish (qo'ng'iroq qilishdan oldin tekshiriladi)
+        val volWord = has(tk, "ovoz", "tovush", "звук", "громк", "ses")
+        if (!volWord && (has(tk, "kotar", "возьми", "сними", "cevapla") ||
+                (has(tk, "javob") && has(tk, "ber")))
+        ) return Cmd.Answer
+        if (tk.contains("rad") || has(tk, "tashla", "tugat", "отклон", "сброс", "отбой", "reddet")) return Cmd.Reject
 
         // 5) Ekranni qulflash / bosh ekran
         if (has(tk, "blokir", "qulf", "заблок", "kilitle") ||

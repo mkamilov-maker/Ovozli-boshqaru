@@ -67,6 +67,18 @@ class VoiceService : Service(), RecognitionListener {
     private var armedUntil = 0L
     private var armPending = false
 
+    // Maxsus holatlar: javob diktovkasi, tasdiq, SOS
+    private var dictateCb: ((String) -> Unit)? = null
+    private var confirmCb: ((Boolean) -> Unit)? = null
+    private var sosRunnable: Runnable? = null
+    private var ringingUntil = 0L
+    private val specialTimer = Runnable {
+        if (dictateCb != null || confirmCb != null) {
+            clearSpecial()
+            actions.speak(Say.cancelled(lang))
+        }
+    }
+
     // O'rgatish rejimi
     private var teaching = false
     private var pendingTeach = false
@@ -83,6 +95,22 @@ class VoiceService : Service(), RecognitionListener {
         LibVosk.setLogLevel(LogLevel.WARNINGS)
         Store.init(this)
         actions = Actions(this) { lang }
+        NotifService.onIncomingCall = { who ->
+            main.post {
+                ringingUntil = SystemClock.elapsedRealtime() + 30000
+                Bus.addLine("☎ Qo'ng'iroq: $who")
+                actions.speak(Say.incoming(lang, who))
+            }
+        }
+        NotifService.onNewMessage = { m ->
+            main.post {
+                Bus.addLine("✉ ${m.sender}: ${m.text.take(80)}")
+                if (Store.autoRead && !teaching && sosRunnable == null) {
+                    m.read = true
+                    actions.speak("${m.sender}: ${m.text}".take(300))
+                }
+            }
+        }
         actions.onSpeaking = { speaking ->
             speech?.setPause(speaking)
             if (gRec != null) {
@@ -191,7 +219,7 @@ class VoiceService : Service(), RecognitionListener {
             rec.setWords(true)
             speech = SpeechService(rec, SAMPLE_RATE).also { it.startListening(this) }
             Bus.updateStatus(
-                if (Store.wakeEnabled) "Eshityapman... avval «Jarvis» deng" else "Eshityapman... gapiring"
+                if (Store.wakeEnabled) "Eshityapman... avval «Oy» deng" else "Eshityapman... gapiring"
             )
             if (pendingTeach) {
                 pendingTeach = false
@@ -217,7 +245,7 @@ class VoiceService : Service(), RecognitionListener {
             val r = SpeechRecognizer.createSpeechRecognizer(this)
             r.setRecognitionListener(googleListener)
             gRec = r
-            Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «Jarvis» deng" else "gapiring")
+            Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «Oy» deng" else "gapiring")
             if (pendingTeach) {
                 pendingTeach = false
                 startTeach()
@@ -274,7 +302,7 @@ class VoiceService : Service(), RecognitionListener {
             if (!list.isNullOrEmpty()) {
                 // Variantlar ichidan buyruq sifatida tushunarlisini tanlaymiz (aniqlikni oshiradi).
                 var pick = 0
-                if (!teaching) {
+                if (!inSpecial()) {
                     for (k in list.indices) {
                         val tk = CommandParser.tokens(list[k])
                         val hasWake = Store.wakeEnabled && Resolver.wakeEnd(tk) >= 0
@@ -336,6 +364,11 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     override fun onDestroy() {
+        NotifService.onIncomingCall = null
+        NotifService.onNewMessage = null
+        clearSpecial()
+        sosRunnable?.let { main.removeCallbacks(it) }
+        sosRunnable = null
         main.removeCallbacks(teachTimeout)
         stopSpeech()
         stopGoogle()
@@ -390,6 +423,35 @@ class VoiceService : Service(), RecognitionListener {
         if (teaching) {
             onTeachSample(text, tk)
             return
+        }
+
+        // SOS sanog'i: faqat "yo'q" deyilsa bekor qilinadi.
+        if (sosRunnable != null) {
+            Bus.addLine("• $text")
+            if (Say.isNo(tk)) cancelSos()
+            return
+        }
+        dictateCb?.let { cb ->
+            clearSpecial()
+            Bus.addLine("• $text")
+            cb(text)
+            return
+        }
+        confirmCb?.let { cb ->
+            clearSpecial()
+            Bus.addLine("• $text")
+            cb(Say.isYes(tk) && !Say.isNo(tk))
+            return
+        }
+        // Qo'ng'iroq jiringlayotganda "ko'tar/rad et" Jarvis/Oy'siz ham ishlaydi.
+        if (SystemClock.elapsedRealtime() < ringingUntil) {
+            val c = CommandParser.parse(Resolver.resolve(text))
+            if (c == Cmd.Answer || c == Cmd.Reject) {
+                ringingUntil = 0
+                Bus.addLine("• $text")
+                runCommand(text, conf)
+                return
+            }
         }
 
         if (!Store.wakeEnabled) {
@@ -494,6 +556,21 @@ class VoiceService : Service(), RecognitionListener {
                 actions.speak(Say.help(lang))
                 return
             }
+            Cmd.Reply -> {
+                Bus.addLine("    → javob yozish")
+                startReply()
+                return
+            }
+            Cmd.Sos -> {
+                Bus.addLine("    → SOS")
+                startSos()
+                return
+            }
+            is Cmd.SetSos -> {
+                Bus.addLine("    → favqulodda kontakt")
+                startSetSos(cmd.name)
+                return
+            }
             else -> {}
         }
         actions.spokeThisTurn = false
@@ -507,6 +584,101 @@ class VoiceService : Service(), RecognitionListener {
             if (actions.spokeThisTurn) armPending = true
             else armedUntil = SystemClock.elapsedRealtime() + Store.windowSec * 1000L
         }
+    }
+
+    // ---------- Javob yozish, tasdiq, SOS ----------
+
+    private fun inSpecial() =
+        teaching || dictateCb != null || confirmCb != null || sosRunnable != null
+
+    private fun clearSpecial() {
+        main.removeCallbacks(specialTimer)
+        dictateCb = null
+        confirmCb = null
+    }
+
+    private fun armSpecialTimer(ms: Long) {
+        main.removeCallbacks(specialTimer)
+        main.postDelayed(specialTimer, ms)
+    }
+
+    /** Oxirgi xabarga ovoz bilan javob: avval matnni aytasiz, keyin "ha" deb tasdiqlaysiz. */
+    private fun startReply() {
+        val m = NotifService.recent.lastOrNull { it.reply != null }
+        if (m == null) {
+            actions.speak(Say.noReply(lang))
+            return
+        }
+        actions.speak(Say.replyPrompt(lang, m.sender))
+        dictateCb = { txt ->
+            confirmCb = { yes ->
+                if (yes) {
+                    val ok = NotifService.sendReply(this, m, txt)
+                    Bus.addLine("    → javob: $txt " + if (ok) "(yuborildi)" else "(yuborilmadi)")
+                    actions.speak(if (ok) Say.sent(lang) else Say.fail(lang))
+                } else {
+                    actions.speak(Say.cancelled(lang))
+                }
+            }
+            armSpecialTimer(15000)
+            actions.speak(Say.confirmSend(lang, txt))
+        }
+        armSpecialTimer(25000)
+    }
+
+    /** Ovoz bilan favqulodda kontaktni belgilash: «favqulodda kontakt Ona». */
+    private fun startSetSos(name: String) {
+        if (name.isBlank()) {
+            actions.speak(Say.sosNameAsk(lang))
+            return
+        }
+        val c = actions.findContact(name)
+        if (c == null) {
+            actions.speak(Say.contactNotFound(lang, name))
+            return
+        }
+        confirmCb = { yes ->
+            if (yes) {
+                Store.sosName = c.first
+                Store.sosNumber = c.second
+                Bus.addLine("    → favqulodda kontakt: ${c.first}")
+                actions.speak(Say.saved(lang))
+            } else {
+                actions.speak(Say.cancelled(lang))
+            }
+        }
+        armSpecialTimer(20000)
+        actions.speak(Say.sosConfirm(lang, c.first))
+    }
+
+    /** "Yordam!": 8 soniyada bekor qilinmasa, kontaktga SMS (joylashuv bilan) yuboradi va qo'ng'iroq qiladi. */
+    private fun startSos() {
+        if (sosRunnable != null) return
+        val number = Store.sosNumber
+        if (number.isBlank()) {
+            actions.speak(Say.sosNone(lang))
+            return
+        }
+        actions.speak(Say.sosStart(lang, Store.sosName))
+        val r = Runnable {
+            sosRunnable = null
+            val loc = actions.locationUrl()
+            val msg = "Yordam kerak! " +
+                if (loc != null) "Joylashuvim: $loc" else "Joylashuvni aniqlab bo'lmadi."
+            val sms = actions.sendSms(number, msg)
+            val dial = actions.dialNumber(number)
+            Bus.addLine("    → SOS: SMS " + (if (sms) "ketdi" else "ketmadi") +
+                ", qo'ng'iroq " + (if (dial) "boshlandi" else "boshlanmadi"))
+        }
+        sosRunnable = r
+        main.postDelayed(r, 8000)
+    }
+
+    private fun cancelSos() {
+        sosRunnable?.let { main.removeCallbacks(it) }
+        sosRunnable = null
+        Bus.addLine("    → SOS bekor qilindi")
+        actions.speak(Say.cancelled(lang))
     }
 
     // ---------- O'rgatish ----------

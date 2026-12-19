@@ -41,15 +41,74 @@ object Say {
 
     fun help(lang: String) = pick(
         lang,
-        "Jarvis deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
+        "Oy deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
             "chiroqni yoq, telegramni och, onamga qo'ng'iroq qil, besh daqiqaga taymer qo'y, " +
-            "bu qaysi musiqa, soat nechi, batareya, o'rgat.",
+            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, yordam.",
         "Скажите Джарвис, затем команду. Например: следующий, предыдущий, стоп, продолжай, громче, " +
             "включи фонарик, открой телеграм, позвони маме, таймер на пять минут, что играет, " +
             "который час, заряд, обучение.",
         "Jarvis deyin, sonra komut verin. Örneğin: sonraki, önceki, dur, devam et, sesi arttır, " +
             "feneri aç, telegram aç, anneyi ara, beş dakika zamanlayıcı, bu hangi şarkı, saat kaç, pil, öğret."
     )
+
+    fun noMsg(lang: String) = pick(lang, "Yangi xabar yo'q", "Новых сообщений нет", "Yeni mesaj yok")
+    fun noReply(lang: String) = pick(
+        lang, "Javob beradigan xabar topilmadi", "Нет сообщения для ответа", "Yanıtlanacak mesaj yok"
+    )
+    fun replyPrompt(lang: String, who: String) = pick(
+        lang, "$who ga javob. Javobingizni ayting", "Ответ для $who. Говорите", "$who için yanıt. Söyleyin"
+    )
+    fun confirmSend(lang: String, text: String) = pick(
+        lang, "Yuboraymi: $text. Ha yoki yo'q?", "Отправить: $text. Да или нет?",
+        "Göndereyim mi: $text. Evet mi hayır mı?"
+    )
+    fun sent(lang: String) = pick(lang, "Yuborildi", "Отправлено", "Gönderildi")
+    fun cancelled(lang: String) = pick(lang, "Bekor qilindi", "Отменено", "Iptal edildi")
+    fun saved(lang: String) = pick(lang, "Saqlandi", "Сохранено", "Kaydedildi")
+    fun sosNone(lang: String) = pick(
+        lang,
+        "Favqulodda kontakt yo'q. Ayting: favqulodda kontakt, va ism",
+        "Нет экстренного контакта. Скажите: экстренный контакт и имя",
+        "Acil kişi yok. Söyleyin: acil kişi ve isim"
+    )
+    fun sosStart(lang: String, name: String) = pick(
+        lang,
+        "Yordam chaqirilmoqda: $name. Bekor qilish uchun yo'q deng",
+        "Вызываю помощь: $name. Для отмены скажите нет",
+        "Yardım çağrılıyor: $name. İptal için hayır deyin"
+    )
+    fun sosNameAsk(lang: String) = pick(
+        lang,
+        "Kimni favqulodda kontakt qilay? Masalan: favqulodda kontakt Ona",
+        "Кого сделать экстренным контактом? Например: экстренный контакт мама",
+        "Kimi acil kişi yapayım? Örneğin: acil kişi anne"
+    )
+    fun sosConfirm(lang: String, name: String) = pick(
+        lang,
+        "Favqulodda kontakt: $name. Saqlaymi? Ha yoki yo'q?",
+        "Экстренный контакт: $name. Сохранить? Да или нет?",
+        "Acil kişi: $name. Kaydedeyim mi? Evet mi hayır mı?"
+    )
+    fun contactNotFound(lang: String, name: String) = pick(
+        lang, "Kontakt topilmadi: $name", "Контакт не найден: $name", "Kişi bulunamadı: $name"
+    )
+    fun incoming(lang: String, who: String) = pick(
+        lang,
+        "Qo'ng'iroq: $who. Ko'tar yoki rad et, deng",
+        "Звонок: $who. Скажите: возьми или отклони",
+        "Arama: $who. Cevapla veya reddet deyin"
+    )
+
+    fun isYes(tk: List<String>) = tk.any {
+        it in setOf("ha", "xa", "xop", "hop", "yubor", "yuboring", "да", "давай", "evet", "tamam") ||
+            it.startsWith("yubor") || it.startsWith("отправ") || it.startsWith("gonder")
+    }
+
+    fun isNo(tk: List<String>) = tk.any {
+        it.startsWith("yoq") || it.startsWith("bekor") || it.startsWith("нет") ||
+            it.startsWith("отмен") || it.startsWith("hayir") || it.startsWith("iptal") ||
+            it.startsWith("yuborma")
+    }
 
     /** Natija matni muvaffaqiyatsizlik belgisini o'z ichiga oladimi. */
     private val failMarks = listOf(
@@ -98,7 +157,7 @@ object Say {
             TeachItem("ekranı kilitle", "ekrani kilitle")
         )
         else -> listOf(
-            TeachItem("Jarvis", "", true),
+            TeachItem("Oy", "", true),
             TeachItem("keyingi", "keyingi"),
             TeachItem("oldingi", "oldingi"),
             TeachItem("to'xta", "toxta"),

@@ -72,6 +72,7 @@ object Resolver {
         val wake = Store.wakeSet()
         for (i in tk.indices) {
             val a = Text.norm(tk[i])
+            if (a in wake) return i
             if (a.length >= 4 && wakeMatches(a, wake)) return i
             if (i + 1 < tk.size) {
                 val b = a + Text.norm(tk[i + 1])

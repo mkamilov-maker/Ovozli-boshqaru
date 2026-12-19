@@ -17,7 +17,7 @@ object Store {
 
     /** Standart variantlar (Text.norm shaklida). */
     private val defaultWake = setOf(
-        "jarvis", "djarvis", "jarvic", "charvis", "jarvi", "carvis",
+        "oy", "hoy", "oyy", "jarvis", "djarvis", "jarvic", "charvis", "jarvi", "carvis",
         "xarvis", "jarviz", "garvis", "yarvis", "jarvus", "jarvas"
     )
 
@@ -39,6 +39,20 @@ object Store {
     var engine: String
         get() = sp?.getString("engine", "vosk") ?: "vosk"
         set(v) { sp?.edit()?.putString("engine", v)?.apply() }
+
+    /** Favqulodda kontakt (SOS). */
+    var sosName: String
+        get() = sp?.getString("sos_name", "") ?: ""
+        set(v) { sp?.edit()?.putString("sos_name", v)?.apply() }
+
+    var sosNumber: String
+        get() = sp?.getString("sos_number", "") ?: ""
+        set(v) { sp?.edit()?.putString("sos_number", v)?.apply() }
+
+    /** Kelgan xabarlarni o'zi o'qib bersinmi. */
+    var autoRead: Boolean
+        get() = sp?.getBoolean("autoread", false) ?: false
+        set(v) { sp?.edit()?.putBoolean("autoread", v)?.apply() }
 
     /** "Jarvis" dan keyin buyruq kutish vaqti (soniya). */
     var windowSec: Int

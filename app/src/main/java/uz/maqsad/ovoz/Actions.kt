@@ -15,6 +15,10 @@ import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
+import android.location.Location
+import android.location.LocationManager
+import android.telephony.SmsManager
+import android.telecom.TelecomManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
@@ -104,12 +108,139 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 is Cmd.Call -> call(c)
                 Cmd.Time -> timeNow()
                 Cmd.Battery -> batteryNow()
+                is Cmd.Search -> search(c.kind, c.query)
+                Cmd.Answer -> answerCall()
+                Cmd.Reject -> rejectCall()
+                Cmd.ReadMsg -> readMessages()
+                Cmd.Reply, Cmd.Sos, is Cmd.SetSos -> "—"
                 Cmd.Teach, Cmd.Help -> "—"
                 Cmd.Unknown -> "Buyruq tanilmadi"
             }
         } catch (e: Exception) {
             "Xato: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    // ---------- Qidirish ----------
+
+    private fun launch(i: Intent): Boolean = try {
+        ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun search(kind: String, q: String): String {
+        if (q.isBlank()) return "Nima qidiray? Masalan: «youtubeda Yo'lchi Qori qidir»."
+        val enc = Uri.encode(q)
+        return when (kind) {
+            "youtube" -> {
+                val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", q)
+                if (launch(yt) || launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$enc")))) {
+                    "YouTube'da qidirilmoqda: $q"
+                } else "YouTube ochilmadi"
+            }
+            "maps" -> {
+                if (launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$enc")))) "Xaritada qidirilmoqda: $q"
+                else "Xarita ochilmadi"
+            }
+            else -> {
+                val web = Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
+                if (launch(web) || launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$enc")))) {
+                    "Internetdan qidirilmoqda: $q"
+                } else "Brauzer ochilmadi"
+            }
+        }
+    }
+
+    // ---------- Qo'ng'iroqni ko'tarish / rad etish ----------
+
+    private fun answerCall(): String {
+        if (android.os.Build.VERSION.SDK_INT < 26) return "Bu Android versiyasida ovoz bilan ko'tarib bo'lmaydi"
+        if (ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            return "Ruxsat kerak: ilovada «1. Ruxsatlar» tugmasini bosing."
+        }
+        val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        tm.acceptRingingCall()
+        return "Qo'ng'iroq ko'tarildi"
+    }
+
+    private fun rejectCall(): String {
+        if (android.os.Build.VERSION.SDK_INT < 28) return "Bu Android versiyasida ovoz bilan rad etib bo'lmaydi"
+        if (ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            return "Ruxsat kerak: ilovada «1. Ruxsatlar» tugmasini bosing."
+        }
+        val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        return if (tm.endCall()) "Qo'ng'iroq tugatildi" else "Tugatadigan qo'ng'iroq topilmadi"
+    }
+
+    // ---------- Xabarlarni o'qish ----------
+
+    private fun readMessages(): String {
+        if (!listenerEnabled()) {
+            return "Ruxsat kerak: ilovada «3. Bildirishnomalarga kirish» ni yoqing."
+        }
+        val unread = NotifService.recent.filter { !it.read }.takeLast(3)
+        if (unread.isEmpty()) {
+            speak(Say.noMsg(langProvider()))
+            return "Yangi xabar yo'q."
+        }
+        val say = unread.joinToString(". ") { "${it.sender}: ${it.text}" }.take(400)
+        unread.forEach { it.read = true }
+        speak(say)
+        return "✉ " + say.take(200)
+    }
+
+    // ---------- Kontakt, SMS, joylashuv (SOS uchun) ----------
+
+    /** (ism, raqam) yoki null. */
+    fun findContact(name: String): Pair<String, String>? {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        val h = bestPhone(NameAliases.variants(name)) ?: return null
+        return h.name to h.number
+    }
+
+    fun dialNumber(number: String): Boolean {
+        val canCall = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        return launch(
+            Intent(
+                if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL,
+                Uri.parse("tel:" + Uri.encode(number))
+            )
+        )
+    }
+
+    fun sendSms(number: String, text: String): Boolean {
+        if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return false
+        return try {
+            @Suppress("DEPRECATION")
+            val sm: SmsManager = (if (android.os.Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java)
+            else SmsManager.getDefault()) ?: return false
+            sm.sendMultipartTextMessage(number, null, sm.divideMessage(text), null, null)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Oxirgi ma'lum joylashuv havolasi yoki null. */
+    fun locationUrl(): String? {
+        val fine = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) return null
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        var best: Location? = null
+        for (p in lm.getProviders(true)) {
+            val l = try {
+                lm.getLastKnownLocation(p)
+            } catch (e: SecurityException) {
+                null
+            } ?: continue
+            val b = best
+            if (b == null || l.time > b.time) best = l
+        }
+        val b = best ?: return null
+        return "https://maps.google.com/?q=${b.latitude},${b.longitude}"
     }
 
     // ---------- Vaqt, batareya ----------

@@ -37,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var speakBtn: Button
     private lateinit var teachBtn: Button
     private lateinit var clearBtn: Button
+    private lateinit var autoReadBtn: Button
+    private lateinit var sosBtn: Button
     private lateinit var statusText: TextView
     private lateinit var logText: TextView
     private lateinit var scroll: ScrollView
@@ -101,7 +103,16 @@ class MainActivity : Activity() {
             Store.clearLearned()
             render()
         }
-        for (b in listOf(engineBtn, wakeBtn, speakBtn, teachBtn, clearBtn)) content.addView(b)
+        autoReadBtn = mkButton("") {
+            Store.autoRead = !Store.autoRead
+            render()
+        }
+        sosBtn = mkButton("") {
+            Store.sosName = ""
+            Store.sosNumber = ""
+            render()
+        }
+        for (b in listOf(engineBtn, wakeBtn, speakBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
 
         content.addView(TextView(this).apply {
             text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
@@ -156,6 +167,10 @@ class MainActivity : Activity() {
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.CALL_PHONE
         )
+        if (Build.VERSION.SDK_INT >= 26) l.add(Manifest.permission.ANSWER_PHONE_CALLS)
+        l.add(Manifest.permission.SEND_SMS)
+        l.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        l.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
         return l.toTypedArray()
     }
@@ -246,13 +261,17 @@ class MainActivity : Activity() {
     private fun render() {
         langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
         mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        autoReadBtn.text = "Kelgan xabarlarni o'zi o'qib bersin: " + if (Store.autoRead) "HA" else "yo'q"
+        sosBtn.text = if (Store.sosNumber.isBlank())
+            "Favqulodda kontakt yo'q. Ovozda: «favqulodda kontakt Ona»"
+        else "Favqulodda kontakt: ${Store.sosName} (bosib o'chirish)"
         engineBtn.text = "Eshitish dvigateli: " +
             if (Store.engine == "google") "GOOGLE (internet, aniqroq)" else "VOSK (internetsiz)"
-        wakeBtn.text = "Jarvis rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «Jarvis» deng)" else "o'chirilgan (hamma gap buyruq)"
+        wakeBtn.text = "Chaqiruv («Oy») rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «Oy» deng)" else "o'chirilgan (hamma gap buyruq)"
         speakBtn.text = "Javoblarni ovozda aytish: " + if (Store.speakReplies) "HA" else "yo'q (faqat signal)"
-        teachBtn.text = "O'rgatish: Jarvis va buyruqlarni o'z talaffuzimga"
+        teachBtn.text = "O'rgatish: «Oy» va buyruqlarni o'z talaffuzimga"
         clearBtn.text = "O'rgatilganlarni tozalash (${Store.learnedCount()} ta)"
-        permBtn.text = mark(permsOk()) + "1. Ruxsatlar: mikrofon, kontakt, qo'ng'iroq"
+        permBtn.text = mark(permsOk()) + "1. Ruxsatlar: mikrofon, kontakt, qo'ng'iroq, SMS, joylashuv"
         a11yBtn.text = mark(VoiceAccessibilityService.instance != null) +
             "2. Maxsus imkoniyatlar (yopish, reels, qulf)"
         notifBtn.text = mark(notifListenerOk()) + "3. Bildirishnomalarga kirish (musiqa nomi)"
