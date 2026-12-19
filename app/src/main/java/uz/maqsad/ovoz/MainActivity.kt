@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var notifBtn: Button
     private lateinit var overlayBtn: Button
     private lateinit var batteryBtn: Button
+    private lateinit var engineBtn: Button
     private lateinit var wakeBtn: Button
     private lateinit var speakBtn: Button
     private lateinit var teachBtn: Button
@@ -81,6 +82,11 @@ class MainActivity : Activity() {
         }
         content.addView(statusText)
 
+        engineBtn = mkButton("") {
+            Store.engine = if (Store.engine == "google") "vosk" else "google"
+            if (Bus.running) startVoice()
+            render()
+        }
         wakeBtn = mkButton("") {
             Store.wakeEnabled = !Store.wakeEnabled
             if (Bus.running) startVoice()
@@ -95,7 +101,7 @@ class MainActivity : Activity() {
             Store.clearLearned()
             render()
         }
-        for (b in listOf(wakeBtn, speakBtn, teachBtn, clearBtn)) content.addView(b)
+        for (b in listOf(engineBtn, wakeBtn, speakBtn, teachBtn, clearBtn)) content.addView(b)
 
         content.addView(TextView(this).apply {
             text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
@@ -240,6 +246,8 @@ class MainActivity : Activity() {
     private fun render() {
         langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
         mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        engineBtn.text = "Eshitish dvigateli: " +
+            if (Store.engine == "google") "GOOGLE (internet, aniqroq)" else "VOSK (internetsiz)"
         wakeBtn.text = "Jarvis rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «Jarvis» deng)" else "o'chirilgan (hamma gap buyruq)"
         speakBtn.text = "Javoblarni ovozda aytish: " + if (Store.speakReplies) "HA" else "yo'q (faqat signal)"
         teachBtn.text = "O'rgatish: Jarvis va buyruqlarni o'z talaffuzimga"

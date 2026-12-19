@@ -1,55 +1,9 @@
-OVOZLI BOSHQARUV - 1-BOSQICH: QANDAY ISHGA TUSHIRILADI
-=======================================================
+OVOZLI BOSHQARUV 1.0
 
-Bu ilova nima qiladi: tugma bosasiz, gapirasiz, nima eshitganini ekranda yozib beradi
-(o'zbekcha yoki ruscha). Maqsad - tanish sifatini o'z ovozingizda tekshirish.
+Yangilash: eskisini o'chirish shart emas, ustiga o'rnatsa bo'ladi.
 
-A) GitHub akkaunt ochish (bir marta, 2 daqiqa)
-  1. Kompyuterda github.com ga kiring, "Sign up" bosing.
-  2. Email, parol, login yozing, pochtaga kelgan kodni kiriting.
-
-B) Loyiha yaratish
-  1. Tepada o'ngdagi "+" -> "New repository".
-  2. Nomi: ovozli-boshqaruv. "Public" tanlang (public bo'lsa yig'ish bepul va cheklovsiz).
-  3. "Create repository" bosing.
-
-C) Fayllarni yuklash
-  1. Men yuborgan ovoz.zip faylni kompyuterda oching (Extract / Papkaga chiqarish).
-  2. GitHub'dagi yangi repozitoriyda "uploading an existing file" havolasini bosing.
-  3. Chiqarilgan papka ICHIDAGI hamma narsani (app, .github, build.gradle,
-     settings.gradle, gradle.properties) sichqoncha bilan sahifaga tortib tashlang.
-  4. Pastda "Commit changes" bosing.
-
-  MUHIM: agar ".github" papkasi yuklanmasa (yashirin papka bo'lishi mumkin),
-  quyidagicha qo'lda yarating:
-    - "Add file" -> "Create new file"
-    - Nom maydoniga aynan shuni yozing:  .github/workflows/build.yml
-    - build.yml faylining ichidagi matnni nusxalab shu yerga qo'ying
-    - "Commit changes"
-
-D) APK ni olish
-  1. Repozitoriyda tepada "Actions" bo'limiga kiring.
-  2. "APK yig'ish" ishi ishlaydi (3-6 daqiqa). Yashil belgi chiqquncha kuting.
-  3. Unga kiring, pastda "Artifacts" ichida "ovozli-boshqaruv-apk" ni bosib yuklab oling (zip bo'ladi).
-  4. Zip ichidan app-debug.apk ni chiqaring va telefonga o'tkazing
-     (Telegram "Saqlangan xabarlar", kabel yoki Google Drive orqali).
-  Agar qizil belgi (xato) chiqsa: ishni oching, xato matnini nusxalab menga yuboring.
-
-E) Telefonga o'rnatish (Honor 600 Lite)
-  1. Telefonda app-debug.apk ni oching.
-  2. "Noma'lum manbalardan o'rnatishga ruxsat" so'rasa - ruxsat bering.
-  3. Honor "xavfsizlik tekshiruvi" chiqarsa - "Baribir o'rnatish" ni tanlang.
-
-F) Sinash
-  1. Ilovani oching, "Eshitishni boshlash" ni bosing, mikrofonga ruxsat bering.
-  2. Birinchi marta model (~50 MB) internetdan yuklanadi (Wi-Fi'da qiling).
-  3. Gapiring. Sinab ko'ring:
-       O'zbekcha: keyingi, orqaga, to'xta, davom et, ovozni oshir, YouTube och
-       Ruscha:    следующий, назад, пауза, продолжить, громче, открой ютуб
-  4. Tilni almashtirib ham sinang.
-
-G) Menga yozing
-  - Qaysi so'zlarni to'g'ri tushundi, qaysilarini xato tushundi (aynan nima yozdi)?
-  - O'zbekcha matn lotinda chiqdimi yoki kirillda?
-  - Shovqinli joyda (zalda) qanday ishladi?
-  Shunga qarab 2-bosqichga (buyruqlar) o'tamiz.
+1) GitHub'ga: zip ichidagi "app" papkasini yuklang (eskisini almashtiring), Actions'da yashil bo'lishini kuting, APK'ni yuklab o'rnating.
+2) Ilovada "Ishga tushirish" ni bosing va gapiring. Standart: Jarvis kerak emas, tushunarli buyruq bajariladi.
+3) Yomon tushunsa: "Eshitish dvigateli" tugmasini GOOGLE ga o'zgartiring (internet kerak, sheva uchun aniqroq).
+4) "O'rgatish" tugmasi: buyruqlarni o'z talaffuzingizga moslaydi.
+5) Shovqinli joyda: "Jarvis rejimi" ni yoqing.

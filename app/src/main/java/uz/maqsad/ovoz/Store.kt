@@ -28,12 +28,17 @@ object Store {
     // ---------- Oddiy sozlamalar ----------
 
     var wakeEnabled: Boolean
-        get() = sp?.getBoolean("wake", true) ?: true
+        get() = sp?.getBoolean("wake", false) ?: false
         set(v) { sp?.edit()?.putBoolean("wake", v)?.apply() }
 
     var speakReplies: Boolean
         get() = sp?.getBoolean("speak", true) ?: true
         set(v) { sp?.edit()?.putBoolean("speak", v)?.apply() }
+
+    /** "vosk" (internetsiz) yoki "google" (internet kerak, aniqroq, sheva uchun yaxshi). */
+    var engine: String
+        get() = sp?.getString("engine", "vosk") ?: "vosk"
+        set(v) { sp?.edit()?.putString("engine", v)?.apply() }
 
     /** "Jarvis" dan keyin buyruq kutish vaqti (soniya). */
     var windowSec: Int
@@ -42,7 +47,7 @@ object Store {
 
     /** Shundan past ishonchli natijalar e'tiborsiz qoldiriladi (shovqin). */
     var minConf: Float
-        get() = sp?.getFloat("minconf", 0.35f) ?: 0.35f
+        get() = sp?.getFloat("minconf", 0.25f) ?: 0.25f
         set(v) { sp?.edit()?.putFloat("minconf", v.coerceIn(0f, 0.95f))?.apply() }
 
     // ---------- "Jarvis" variantlari ----------

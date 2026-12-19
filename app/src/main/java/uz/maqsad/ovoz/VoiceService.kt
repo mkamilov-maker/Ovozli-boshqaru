@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.os.SystemClock
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -53,6 +56,13 @@ class VoiceService : Service(), RecognitionListener {
     @Volatile
     private var stopped = false
 
+    // Google ovoz tanish dvigateli
+    private var gRec: SpeechRecognizer? = null
+    private var gPaused = false
+    private var gErrors = 0
+    private var forceVosk = false
+    private val gListen = Runnable { googleListenOnce() }
+
     // "Jarvis" oynasi
     private var armedUntil = 0L
     private var armPending = false
@@ -75,6 +85,10 @@ class VoiceService : Service(), RecognitionListener {
         actions = Actions(this) { lang }
         actions.onSpeaking = { speaking ->
             speech?.setPause(speaking)
+            if (gRec != null) {
+                gPaused = speaking
+                if (speaking) gRec?.cancel() else main.postDelayed(gListen, 500)
+            }
             if (!speaking) onSpeechDone()
         }
     }
@@ -85,6 +99,7 @@ class VoiceService : Service(), RecognitionListener {
             return START_NOT_STICKY
         }
         stopped = false
+        forceVosk = false
         if (intent?.action == ACTION_TEACH) pendingTeach = true
         lang = intent?.getStringExtra(EXTRA_LANG) ?: lang
         Bus.lang = lang
@@ -133,6 +148,11 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun startListeningFlow() {
         stopSpeech()
+        stopGoogle()
+        if (useGoogle()) {
+            startGoogle()
+            return
+        }
         if (model != null && loadedLang == lang) {
             begin()
             return
@@ -183,6 +203,122 @@ class VoiceService : Service(), RecognitionListener {
         }
     }
 
+    // ---------- Google ovoz tanish (internet) ----------
+
+    private fun useGoogle() =
+        Store.engine == "google" && !forceVosk && SpeechRecognizer.isRecognitionAvailable(this)
+
+    private fun langTag() = when (lang) { "ru" -> "ru-RU"; "tr" -> "tr-TR"; else -> "uz-UZ" }
+
+    private fun startGoogle() {
+        try {
+            gErrors = 0
+            gPaused = false
+            val r = SpeechRecognizer.createSpeechRecognizer(this)
+            r.setRecognitionListener(googleListener)
+            gRec = r
+            Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «Jarvis» deng" else "gapiring")
+            if (pendingTeach) {
+                pendingTeach = false
+                startTeach()
+            } else {
+                main.postDelayed(gListen, 300)
+            }
+        } catch (e: Exception) {
+            Bus.updateStatus("Google dvigateli ishlamadi (${e.message}). Vosk'ga o'tildi.")
+            forceVosk = true
+            startListeningFlow()
+        }
+    }
+
+    private fun stopGoogle() {
+        main.removeCallbacks(gListen)
+        gRec?.let {
+            runCatching { it.cancel() }
+            runCatching { it.destroy() }
+        }
+        gRec = null
+    }
+
+    private fun googleListenOnce() {
+        val r = gRec ?: return
+        if (stopped || gPaused) return
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag())
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag())
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        try {
+            r.startListening(i)
+        } catch (e: Exception) {
+            main.postDelayed(gListen, 1500)
+        }
+    }
+
+    private val googleListener = object : android.speech.RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onResults(results: Bundle?) {
+            gErrors = 0
+            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            val scores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+            if (!list.isNullOrEmpty()) {
+                // Variantlar ichidan buyruq sifatida tushunarlisini tanlaymiz (aniqlikni oshiradi).
+                var pick = 0
+                if (!teaching) {
+                    for (k in list.indices) {
+                        val tk = CommandParser.tokens(list[k])
+                        val hasWake = Store.wakeEnabled && Resolver.wakeEnd(tk) >= 0
+                        val rest = if (hasWake) tk.drop(Resolver.wakeEnd(tk) + 1).joinToString(" ") else list[k]
+                        if (hasWake && rest.isBlank()) { pick = k; break }
+                        if (CommandParser.parse(Resolver.resolve(rest)) != Cmd.Unknown) { pick = k; break }
+                    }
+                }
+                var conf = scores?.getOrNull(pick)?.toDouble() ?: 1.0
+                if (conf < 0) conf = 1.0
+                handleUtterance(list[pick], conf)
+            }
+            if (!gPaused) main.postDelayed(gListen, 300)
+        }
+
+        override fun onError(error: Int) {
+            if (stopped) return
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    gErrors = 0
+                    if (!gPaused) main.postDelayed(gListen, 300)
+                }
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                    runCatching { gRec?.cancel() }
+                    if (!gPaused) main.postDelayed(gListen, 1500)
+                }
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                    Bus.updateStatus("Mikrofon ruxsati yo'q.")
+                }
+                else -> {
+                    gErrors++
+                    if (gErrors >= 3) {
+                        Bus.addLine("— Google ishlamadi (internet?). Vosk (internetsiz) rejimiga o'tildi —")
+                        forceVosk = true
+                        stopGoogle()
+                        startListeningFlow()
+                    } else if (!gPaused) {
+                        main.postDelayed(gListen, 1500)
+                    }
+                }
+            }
+        }
+    }
+
     private fun stopSpeech() {
         speech?.stop()
         speech?.shutdown()
@@ -192,6 +328,7 @@ class VoiceService : Service(), RecognitionListener {
     private fun stopAll() {
         stopped = true
         stopSpeech()
+        stopGoogle()
         Bus.updateRunning(false)
         Bus.updateStatus("To'xtatildi.")
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -201,6 +338,7 @@ class VoiceService : Service(), RecognitionListener {
     override fun onDestroy() {
         main.removeCallbacks(teachTimeout)
         stopSpeech()
+        stopGoogle()
         model?.close()
         model = null
         actions.shutdown()
@@ -330,7 +468,8 @@ class VoiceService : Service(), RecognitionListener {
         val cmd = CommandParser.parse(canon)
         if (cmd == Cmd.Unknown || conf < Store.minConf) {
             Bus.addLine("    → tanilmadi")
-            if (Store.wakeEnabled) {
+            if (!Store.wakeEnabled) return
+            run {
                 if (Store.speakReplies) {
                     armPending = true
                     if (!actions.speak(Say.again(lang))) {
