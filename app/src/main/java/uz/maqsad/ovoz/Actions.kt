@@ -135,10 +135,11 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         val enc = Uri.encode(q)
         return when (kind) {
             "youtube" -> {
-                val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", q)
-                if (launch(yt) || launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$enc")))) {
-                    "YouTube'da qidirilmoqda: $q"
-                } else "YouTube ochilmadi"
+                val url = Uri.parse("https://www.youtube.com/results?search_query=$enc")
+                val ok = launch(Intent(Intent.ACTION_VIEW, url).setPackage("com.google.android.youtube")) ||
+                    launch(Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", q)) ||
+                    launch(Intent(Intent.ACTION_VIEW, url))
+                if (ok) "YouTube'da qidirilmoqda: $q" else "YouTube ochilmadi"
             }
             "maps" -> {
                 if (launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$enc")))) "Xaritada qidirilmoqda: $q"
