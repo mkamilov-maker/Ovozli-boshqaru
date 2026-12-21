@@ -43,7 +43,7 @@ object Say {
         lang,
         "Oy deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
             "chiroqni yoq, telegramni och, onamga qo'ng'iroq qil, besh daqiqaga taymer qo'y, " +
-            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, yordam.",
+            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, yordam, men xavfsizman.",
         "Скажите Джарвис, затем команду. Например: следующий, предыдущий, стоп, продолжай, громче, " +
             "включи фонарик, открой телеграм, позвони маме, таймер на пять минут, что играет, " +
             "который час, заряд, обучение.",
@@ -104,6 +104,10 @@ object Say {
     )
     fun contactNotFound(lang: String, name: String) = pick(
         lang, "Kontakt topilmadi: $name", "Контакт не найден: $name", "Kişi bulunamadı: $name"
+    )
+    fun safeDone(lang: String) = pick(
+        lang, "Yaxshi, hammaga xabar yuborildi: xavfsizsiz",
+        "Хорошо, всем сообщено, что вы в безопасности", "Tamam, herkese güvende olduğunuz bildirildi"
     )
     fun incoming(lang: String, who: String) = pick(
         lang,

@@ -92,8 +92,13 @@ class NotifService : NotificationListenerService() {
         val isMsg = n.category == Notification.CATEGORY_MESSAGE || sbn.packageName in MESSENGERS
         if (!isMsg) return
 
-        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        val text = extractText(ex) ?: return
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = extractText(ex)
+        Bus.addLine(
+            "🔔 ${sbn.packageName.substringAfterLast('.')}: sarlavha " + (if (title != null) "bor" else "yo'q") +
+                ", matn " + (if (text != null) "bor" else "yo'q")
+        )
+        if (title == null || text == null) return
         if (text.contains("конфиденциальн", ignoreCase = true) ||
             text.contains("sensitive", ignoreCase = true) ||
             text.contains("content hidden", ignoreCase = true)

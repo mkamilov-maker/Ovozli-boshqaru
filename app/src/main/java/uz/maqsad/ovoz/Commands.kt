@@ -35,6 +35,7 @@ sealed class Cmd {
     object ReadMsg : Cmd()
     object Reply : Cmd()
     object Sos : Cmd()
+    object Safe : Cmd()
     data class SetSos(val name: String) : Cmd()
     data class Search(val kind: String, val query: String) : Cmd()
     data class Timer(val seconds: Int) : Cmd()
@@ -313,6 +314,7 @@ object CommandParser {
             val name = tk.filter { t -> skip.none { t.startsWith(it) } && t !in fillers }.joinToString(" ")
             return Cmd.SetSos(name)
         }
+        if (has(tk, "xavfsiz", "безопасн", "guvende")) return Cmd.Safe
         if (has(tk, "yordam", "помогит", "спасит", "imdat") || tk.contains("sos") || tk.contains("сос")) {
             return Cmd.Sos
         }

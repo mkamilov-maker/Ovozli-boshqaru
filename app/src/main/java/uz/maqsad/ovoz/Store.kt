@@ -91,6 +91,104 @@ object Store {
         get() = sp?.getString("sos_number", "") ?: ""
         set(v) { sp?.edit()?.putString("sos_number", v)?.apply() }
 
+    // ---------- Favqulodda kontaktlar (10 tagacha) va Telegram bot ----------
+
+    class Contact(val name: String, val number: String)
+    class BotChat(val id: Long, val name: String)
+
+    private fun digits(s: String) = s.filter { it.isDigit() }
+
+    fun contacts(): List<Contact> {
+        val out = ArrayList<Contact>()
+        try {
+            val arr = JSONArray(sp?.getString("sos_contacts", "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(Contact(o.getString("n"), o.getString("p")))
+            }
+        } catch (e: Exception) {
+            // buzilgan bo'lsa, bo'sh
+        }
+        if (out.isEmpty() && sosNumber.isNotBlank()) out.add(Contact(sosName.ifBlank { sosNumber }, sosNumber))
+        return out
+    }
+
+    private fun saveContacts(list: List<Contact>) {
+        val arr = JSONArray()
+        for (c in list) arr.put(JSONObject().put("n", c.name).put("p", c.number))
+        sp?.edit()?.putString("sos_contacts", arr.toString())?.apply()
+    }
+
+    /** true: qo'shildi. false: to'lgan yoki raqam noto'g'ri. Takror raqam yangilanadi. */
+    fun addContact(name: String, number: String): Boolean {
+        if (digits(number).length < 5) return false
+        val list = contacts().toMutableList()
+        val d = digits(number)
+        val idx = list.indexOfFirst { digits(it.number).takeLast(9) == d.takeLast(9) }
+        if (idx >= 0) {
+            list[idx] = Contact(name, number)
+        } else {
+            if (list.size >= 10) return false
+            list.add(Contact(name, number))
+        }
+        saveContacts(list)
+        return true
+    }
+
+    fun removeContact(index: Int) {
+        val list = contacts().toMutableList()
+        if (index !in list.indices) return
+        list.removeAt(index)
+        saveContacts(list)
+        if (list.isEmpty()) {
+            sosName = ""
+            sosNumber = ""
+        }
+    }
+
+    /** Telegram bot tokeni (faqat shu telefonda saqlanadi). */
+    var botToken: String
+        get() = sp?.getString("bot_token", "") ?: ""
+        set(v) { sp?.edit()?.putString("bot_token", v.trim())?.apply() }
+
+    /** Xabarda ko'rinadigan ismingiz. */
+    var myName: String
+        get() = sp?.getString("my_name", "") ?: ""
+        set(v) { sp?.edit()?.putString("my_name", v.trim())?.apply() }
+
+    fun botChats(): List<BotChat> {
+        val out = ArrayList<BotChat>()
+        try {
+            val arr = JSONArray(sp?.getString("bot_chats", "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(BotChat(o.getLong("id"), o.getString("n")))
+            }
+        } catch (e: Exception) {
+            // bo'sh
+        }
+        return out
+    }
+
+    private fun saveChats(list: List<BotChat>) {
+        val arr = JSONArray()
+        for (c in list) arr.put(JSONObject().put("id", c.id).put("n", c.name))
+        sp?.edit()?.putString("bot_chats", arr.toString())?.apply()
+    }
+
+    fun addBotChat(id: Long, name: String): Boolean {
+        val list = botChats().toMutableList()
+        if (list.any { it.id == id }) return false
+        if (list.size >= 10) return false
+        list.add(BotChat(id, name))
+        saveChats(list)
+        return true
+    }
+
+    fun removeBotChat(id: Long) {
+        saveChats(botChats().filter { it.id != id })
+    }
+
     /** Kelgan xabarlarni o'zi o'qib bersinmi. */
     var autoRead: Boolean
         get() = sp?.getBoolean("autoread", false) ?: false

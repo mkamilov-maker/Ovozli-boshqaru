@@ -137,9 +137,7 @@ class MainActivity : Activity() {
             render()
         }
         sosBtn = mkButton("") {
-            Store.sosName = ""
-            Store.sosNumber = ""
-            render()
+            startActivity(Intent(this, SosActivity::class.java))
         }
         for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, rateBtn, pitchBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
 
@@ -288,9 +286,8 @@ class MainActivity : Activity() {
         pitchBtn.text = "Ovoz toni: ${"%.1f".format(Store.ttsPitch)} (bosib o'zgartiring)"
         gainBtn.text = "Mikrofon kuchaytirish (Vosk): ${Store.gain.toInt()}x  (past ovoz bo'lsa oshiring)"
         autoReadBtn.text = "Kelgan xabarlarni o'zi o'qib bersin: " + if (Store.autoRead) "HA" else "yo'q"
-        sosBtn.text = if (Store.sosNumber.isBlank())
-            "Favqulodda kontakt yo'q. Ovozda: «favqulodda kontakt Ona»"
-        else "Favqulodda kontakt: ${Store.sosName} (bosib o'chirish)"
+        sosBtn.text = "Favqulodda yordam sozlamalari: ${Store.contacts().size} kontakt, " +
+            "${Store.botChats().size} Telegram"
         engineBtn.text = "Eshitish dvigateli: " +
             if (Store.engine == "google") "GOOGLE (internet, aniqroq)" else "VOSK (internetsiz)"
         wakeBtn.text = "Chaqiruv («Oy») rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «Oy» deng)" else "o'chirilgan (hamma gap buyruq)"

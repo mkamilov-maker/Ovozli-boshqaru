@@ -70,6 +70,8 @@ class VoiceService : Service(), RecognitionListener {
     private var dictateCb: ((String) -> Unit)? = null
     private var confirmCb: ((Boolean) -> Unit)? = null
     private var sosRunnable: Runnable? = null
+    private var sosUpdateRunnable: Runnable? = null
+    private var sosGen = 0
     private var ringingUntil = 0L
     private val specialTimer = Runnable {
         if (dictateCb != null || confirmCb != null) {
@@ -174,7 +176,17 @@ class VoiceService : Service(), RecognitionListener {
             )
         val n = b.build()
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (Locator.hasPermission(this)) {
+                // Fonda ham joylashuv olish uchun (SOS).
+                try {
+                    startForeground(NOTIF_ID, n, type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                    return
+                } catch (e: Exception) {
+                    // faqat mikrofon turi bilan davom etamiz
+                }
+            }
+            startForeground(NOTIF_ID, n, type)
         } else {
             startForeground(NOTIF_ID, n)
         }
@@ -387,6 +399,9 @@ class VoiceService : Service(), RecognitionListener {
         clearSpecial()
         sosRunnable?.let { main.removeCallbacks(it) }
         sosRunnable = null
+        sosGen++
+        sosUpdateRunnable?.let { main.removeCallbacks(it) }
+        sosUpdateRunnable = null
         main.removeCallbacks(teachTimeout)
         stopSpeech()
         stopGoogle()
@@ -624,6 +639,11 @@ class VoiceService : Service(), RecognitionListener {
                 startSos()
                 return
             }
+            Cmd.Safe -> {
+                Bus.addLine("    → men xavfsizman")
+                sendSafe()
+                return
+            }
             is Cmd.SetSos -> {
                 Bus.addLine("    → favqulodda kontakt")
                 startSetSos(cmd.name)
@@ -697,10 +717,9 @@ class VoiceService : Service(), RecognitionListener {
         }
         confirmCb = { yes ->
             if (yes) {
-                Store.sosName = c.first
-                Store.sosNumber = c.second
-                Bus.addLine("    → favqulodda kontakt: ${c.first}")
-                actions.speak(Say.saved(lang))
+                val ok = Store.addContact(c.first, c.second)
+                Bus.addLine("    → favqulodda kontakt: ${c.first} " + if (ok) "(saqlandi)" else "(saqlanmadi: 10 ta to'lgan?)")
+                actions.speak(if (ok) Say.saved(lang) else Say.fail(lang))
             } else {
                 actions.speak(Say.cancelled(lang))
             }
@@ -709,27 +728,110 @@ class VoiceService : Service(), RecognitionListener {
         actions.speak(Say.sosConfirm(lang, c.first))
     }
 
-    /** "Yordam!": 8 soniyada bekor qilinmasa, kontaktga SMS (joylashuv bilan) yuboradi va qo'ng'iroq qiladi. */
+    /** "Yordam!": 8 soniyada bekor qilinmasa: Telegram qo'ng'iroq, SMS, bot, so'ng 3 marta yangilanish. */
     private fun startSos() {
         if (sosRunnable != null) return
-        val number = Store.sosNumber
-        if (number.isBlank()) {
+        val contacts = Store.contacts()
+        val botOk = Store.botToken.isNotBlank() && Store.botChats().isNotEmpty()
+        if (contacts.isEmpty() && !botOk) {
             actions.speak(Say.sosNone(lang))
             return
         }
-        actions.speak(Say.sosStart(lang, Store.sosName))
+        val firstName = contacts.firstOrNull()?.name ?: Store.botChats().first().name
+        actions.speak(Say.sosStart(lang, firstName))
         val r = Runnable {
             sosRunnable = null
-            val loc = actions.locationUrl()
-            val msg = "Yordam kerak! " +
-                if (loc != null) "Joylashuvim: $loc" else "Joylashuvni aniqlab bo'lmadi."
-            val sms = actions.sendSms(number, msg)
-            val dial = actions.dialNumber(number)
-            Bus.addLine("    → SOS: SMS " + (if (sms) "ketdi" else "ketmadi") +
-                ", qo'ng'iroq " + (if (dial) "boshlandi" else "boshlanmadi"))
+            fireSos()
         }
         sosRunnable = r
         main.postDelayed(r, 8000)
+    }
+
+    private fun sosText(head: String, loc: android.location.Location?): String {
+        val sb = StringBuilder(head)
+        if (Store.myName.isNotBlank()) sb.append(" (").append(Store.myName).append(")")
+        sb.append(". ")
+        if (loc != null) {
+            sb.append("Joylashuv: ").append(Locator.link(loc))
+            if (loc.hasAccuracy()) sb.append(" (aniqlik ±").append(loc.accuracy.toInt()).append(" m)")
+        } else {
+            sb.append("Joylashuvni aniqlab bo'lmadi.")
+        }
+        return sb.toString()
+    }
+
+    /** Telegram bot orqali hammaga: joylashuv xaritasi + matn. */
+    private fun botSend(loc: android.location.Location?, text: String) {
+        val t = Store.botToken
+        val chats = Store.botChats()
+        if (t.isBlank() || chats.isEmpty()) return
+        Thread {
+            var ok = 0
+            for (c in chats) {
+                if (loc != null) Bot.sendLocation(t, c.id, loc.latitude, loc.longitude)
+                if (Bot.sendMessage(t, c.id, text)) ok++
+            }
+            main.post { Bus.addLine("    → Telegram bot: $ok/${chats.size} ga yuborildi") }
+        }.start()
+    }
+
+    private fun fireSos() {
+        sosUpdateRunnable?.let { main.removeCallbacks(it) }
+        sosUpdateRunnable = null
+        sosGen++
+        val gen = sosGen
+        val contacts = Store.contacts()
+        val first = contacts.firstOrNull()
+        if (first != null) {
+            val r = actions.telegramCall(first.name, first.number)
+            Bus.addLine("    → SOS qo'ng'iroq: $r")
+        }
+        Bus.addLine("    → SOS: joylashuv aniqlanmoqda...")
+        Locator.current(this, 12000) { loc ->
+            if (gen != sosGen) return@current
+            val text = sosText("Yordam kerak!", loc)
+            var ok = 0
+            for (c in contacts) if (actions.sendSms(c.number, text)) ok++
+            if (contacts.isNotEmpty()) Bus.addLine("    → SMS: $ok/${contacts.size} ketdi")
+            botSend(loc, text)
+            nextSosUpdate(1, gen)
+        }
+    }
+
+    /** 5 daqiqada bir marta, jami 3 marta yangi joylashuv (faqat botga). */
+    private fun nextSosUpdate(n: Int, gen: Int) {
+        if (Store.botToken.isBlank() || Store.botChats().isEmpty()) return
+        val r = Runnable {
+            sosUpdateRunnable = null
+            if (gen != sosGen) return@Runnable
+            Locator.current(this, 12000) { loc ->
+                if (gen != sosGen) return@current
+                botSend(loc, sosText("Yangilanish $n/3", loc))
+                if (n < 3) nextSosUpdate(n + 1, gen)
+            }
+        }
+        sosUpdateRunnable = r
+        main.postDelayed(r, 300000)
+    }
+
+    /** "Men xavfsizman": yangilanishlar to'xtaydi, hammaga "hammasi yaxshi". */
+    private fun sendSafe() {
+        val hadSos = sosRunnable != null || sosUpdateRunnable != null
+        sosRunnable?.let { main.removeCallbacks(it) }
+        sosRunnable = null
+        sosUpdateRunnable?.let { main.removeCallbacks(it) }
+        sosUpdateRunnable = null
+        sosGen++
+        val who = if (Store.myName.isNotBlank()) " (${Store.myName})" else ""
+        val text = "Hammasi yaxshi$who. Men xavfsizman."
+        val contacts = Store.contacts()
+        var ok = 0
+        if (hadSos || Store.botChats().isNotEmpty() || contacts.isNotEmpty()) {
+            for (c in contacts) if (actions.sendSms(c.number, text)) ok++
+            botSend(null, text)
+        }
+        Bus.addLine("    → xavfsiz: SMS $ok/${contacts.size}")
+        actions.speak(Say.safeDone(lang))
     }
 
     private fun cancelSos() {

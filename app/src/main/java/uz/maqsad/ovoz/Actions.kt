@@ -118,7 +118,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 Cmd.Answer -> answerCall()
                 Cmd.Reject -> rejectCall()
                 Cmd.ReadMsg -> readMessages()
-                Cmd.Reply, Cmd.Sos, is Cmd.SetSos -> "—"
+                Cmd.Reply, Cmd.Sos, Cmd.Safe, is Cmd.SetSos -> "—"
                 Cmd.Teach, Cmd.Help -> "—"
                 Cmd.Unknown -> "Buyruq tanilmadi"
             }
@@ -223,6 +223,21 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
         val h = bestPhone(NameAliases.variants(name)) ?: return null
         return h.name to h.number
+    }
+
+    /** Kontaktga Telegram qo'ng'irog'i; bo'lmasa oddiy telefon qo'ng'irog'i. Natija matni qaytadi. */
+    fun telegramCall(name: String, number: String): String {
+        val r = try {
+            callMessenger(
+                NameAliases.variants(name), name, "Telegram",
+                "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call",
+                listOf("org.telegram.messenger", "org.telegram.messenger.web")
+            )
+        } catch (e: Exception) {
+            ""
+        }
+        if (r.startsWith("Telegram qo'ng'irog'i")) return r
+        return if (dialNumber(number)) "Telefon qo'ng'irog'i: $name" else "Qo'ng'iroq boshlanmadi: $name"
     }
 
     fun dialNumber(number: String): Boolean {

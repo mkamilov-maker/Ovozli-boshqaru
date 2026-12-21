@@ -30,13 +30,14 @@ object Resolver {
             "hammasini yop och taymer daqiqaga soniyaga soatga nol bir ikki uch to'rt tort " +
             "besh olti yetti sakkiz to'qqiz toqqiz on yigirma o'ttiz ottiz qirq ellik oltmish " +
             "pauza ortga qayt oxirgi ilovalar bildirishnomalar bildirishnomani ko'rsat " +
-            "tezkor sozlamalar skrinshot rasmi budilnik ertalab kechqurun yarim oy"
+            "tezkor sozlamalar skrinshot rasmi budilnik ertalab kechqurun yarim oy " +
+            "xavfsizman xavfsiz men"
         ).split(" ")
 
     private val grammarRu = (
         "следующий предыдущий назад стоп продолжай громче тише что играет включи выключи фонарик " +
             "домой заблокируй экран который час заряд обучение помощь ответь возьми трубку отклони " +
-            "прочитай сообщения напиши ответ помогите да нет отмена вниз вверх закрой открой все"
+            "прочитай сообщения напиши ответ помогите да нет отмена вниз вверх закрой открой все я в безопасности"
         ).split(" ")
 
     private val grammarTr = (
@@ -66,7 +67,7 @@ object Resolver {
             c == Cmd.NowPlaying || c == Cmd.TorchOn || c == Cmd.TorchOff || c == Cmd.Home ||
             c == Cmd.Lock || c == Cmd.CloseAll || c == Cmd.Teach || c == Cmd.Help ||
             c == Cmd.Time || c == Cmd.Battery || c == Cmd.Answer || c == Cmd.Reject ||
-            c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos ||
+            c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos || c == Cmd.Safe ||
             c == Cmd.Back || c == Cmd.Recents || c == Cmd.Notifs || c == Cmd.QuickSettings ||
             c == Cmd.Screenshot
 

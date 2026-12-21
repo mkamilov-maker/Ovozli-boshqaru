@@ -1,9 +1,17 @@
-OVOZLI BOSHQARUV 1.0
+OVOZLI BOSHQARUV 1.7
 
 Yangilash: eskisini o'chirish shart emas, ustiga o'rnatsa bo'ladi.
 
 1) GitHub'ga: zip ichidagi "app" papkasini yuklang (eskisini almashtiring), Actions'da yashil bo'lishini kuting, APK'ni yuklab o'rnating.
-2) Ilovada "Ishga tushirish" ni bosing va gapiring. Standart: Jarvis kerak emas, tushunarli buyruq bajariladi.
-3) Yomon tushunsa: "Eshitish dvigateli" tugmasini GOOGLE ga o'zgartiring (internet kerak, sheva uchun aniqroq).
-4) "O'rgatish" tugmasi: buyruqlarni o'z talaffuzingizga moslaydi.
-5) Shovqinli joyda: "Jarvis rejimi" ni yoqing.
+2) Ilovada "Ishga tushirish" ni bosing va gapiring.
+
+YANGI (1.7): FAVQULODDA YORDAM
+- Asosiy ekranda "Favqulodda yordam sozlamalari" tugmasini bosing.
+- Ismingizni yozing va saqlang.
+- Bot tokenini FAQAT shu yerga kiriting (hech kimga, GitHub'ga, guruhga yubormang).
+- Xabar oladigan har bir odam botga kirib Start bosadi; keyin "Ulangan odamlarni yangilash".
+- "Kontakt qo'shish" bilan 10 tagacha kontakt tanlang (birinchisiga Telegram qo'ng'irog'i qilinadi).
+- "Sinov xabari" bilan faqat botni sinab ko'ring.
+- Ovozda: "Yordam" -> 8 soniya ichida "yo'q" demasangiz yuboriladi. "Men xavfsizman" -> to'xtaydi.
+- Birinchi marta ruxsatlarni qayta bering ("1. Ruxsatlar"), joylashuv "Doim/Ilova ishlaganda" bo'lsin.
+- Avval o'z raqamlaringizda sinang!
