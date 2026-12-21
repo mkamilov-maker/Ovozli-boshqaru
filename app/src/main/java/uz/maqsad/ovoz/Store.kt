@@ -45,6 +45,15 @@ object Store {
         get() = sp?.getFloat("gain", 1f) ?: 1f
         set(v) { sp?.edit()?.putFloat("gain", v.coerceIn(1f, 4f))?.apply() }
 
+    /** Ovoz bilan javob: tezlik va ton. */
+    var ttsRate: Float
+        get() = sp?.getFloat("tts_rate", 0.95f) ?: 0.95f
+        set(v) { sp?.edit()?.putFloat("tts_rate", v.coerceIn(0.5f, 1.5f))?.apply() }
+
+    var ttsPitch: Float
+        get() = sp?.getFloat("tts_pitch", 1.0f) ?: 1.0f
+        set(v) { sp?.edit()?.putFloat("tts_pitch", v.coerceIn(0.7f, 1.3f))?.apply() }
+
     /** Favqulodda kontakt (SOS). */
     var sosName: String
         get() = sp?.getString("sos_name", "") ?: ""

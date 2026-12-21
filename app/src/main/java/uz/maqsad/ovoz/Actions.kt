@@ -626,7 +626,13 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             }
         }
         if (!ok) return false
+        t.setSpeechRate(Store.ttsRate)
+        t.setPitch(Store.ttsPitch)
+        // O'zbekcha ovoz bo'lmasa, turkcha ovoz o'qiydi: matnni turkcha imloga o'tkazamiz.
+        val reading = if (langProvider() == "uz" && t.voice?.locale?.language == "tr") {
+            Say.toTurkishReading(text)
+        } else text
         spokeThisTurn = true
-        return t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u1") == TextToSpeech.SUCCESS
+        return t.speak(reading, TextToSpeech.QUEUE_FLUSH, null, "u1") == TextToSpeech.SUCCESS
     }
 }

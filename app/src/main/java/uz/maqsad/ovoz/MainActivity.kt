@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var clearBtn: Button
     private lateinit var autoReadBtn: Button
     private lateinit var gainBtn: Button
+    private lateinit var rateBtn: Button
+    private lateinit var pitchBtn: Button
     private lateinit var sosBtn: Button
     private lateinit var statusText: TextView
     private lateinit var logText: TextView
@@ -108,6 +110,18 @@ class MainActivity : Activity() {
             Store.autoRead = !Store.autoRead
             render()
         }
+        rateBtn = mkButton("") {
+            val r = listOf(0.8f, 0.9f, 1.0f, 1.1f, 1.2f)
+            val i = r.indexOfFirst { Math.abs(it - Store.ttsRate) < 0.03f }
+            Store.ttsRate = r[(i + 1) % r.size]
+            render()
+        }
+        pitchBtn = mkButton("") {
+            val p = listOf(0.9f, 1.0f, 1.1f)
+            val i = p.indexOfFirst { Math.abs(it - Store.ttsPitch) < 0.03f }
+            Store.ttsPitch = p[(i + 1) % p.size]
+            render()
+        }
         gainBtn = mkButton("") {
             Store.gain = if (Store.gain >= 4f) 1f else Store.gain + 1f
             if (Bus.running) startVoice()
@@ -118,7 +132,7 @@ class MainActivity : Activity() {
             Store.sosNumber = ""
             render()
         }
-        for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
+        for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, rateBtn, pitchBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
 
         content.addView(TextView(this).apply {
             text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
@@ -267,6 +281,8 @@ class MainActivity : Activity() {
     private fun render() {
         langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
         mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        rateBtn.text = "Ovoz tezligi: ${"%.1f".format(Store.ttsRate)}x (bosib o'zgartiring)"
+        pitchBtn.text = "Ovoz toni: ${"%.1f".format(Store.ttsPitch)} (bosib o'zgartiring)"
         gainBtn.text = "Mikrofon kuchaytirish (Vosk): ${Store.gain.toInt()}x  (past ovoz bo'lsa oshiring)"
         autoReadBtn.text = "Kelgan xabarlarni o'zi o'qib bersin: " + if (Store.autoRead) "HA" else "yo'q"
         sosBtn.text = if (Store.sosNumber.isBlank())

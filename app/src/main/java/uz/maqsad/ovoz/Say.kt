@@ -51,6 +51,19 @@ object Say {
             "feneri aç, telegram aç, anneyi ara, beş dakika zamanlayıcı, bu hangi şarkı, saat kaç, pil, öğret."
     )
 
+    /**
+     * O'zbek lotin matnini turkcha imloga o'tkazadi: turkcha ovoz uni to'g'ri o'qiydi.
+     * sh->ş, ch->ç, g'->ğ, o'->o, j->c, x->h, q->k, apostrof olib tashlanadi.
+     */
+    fun toTurkishReading(text: String): String {
+        var s = text.lowercase()
+        s = s.replace(Regex("[ʻʼ’`‘]"), "'")
+        s = s.replace("sh", "ş").replace("ch", "ç")
+        s = s.replace("g'", "ğ").replace("o'", "o")
+        s = s.replace("'", "")
+        return s.replace('j', 'c').replace('x', 'h').replace('q', 'k')
+    }
+
     fun noMsg(lang: String) = pick(lang, "Yangi xabar yo'q", "Новых сообщений нет", "Yeni mesaj yok")
     fun noReply(lang: String) = pick(
         lang, "Javob beradigan xabar topilmadi", "Нет сообщения для ответа", "Yanıtlanacak mesaj yok"
