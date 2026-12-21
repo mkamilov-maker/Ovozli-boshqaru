@@ -45,6 +45,34 @@ object Store {
         get() = sp?.getFloat("gain", 1f) ?: 1f
         set(v) { sp?.edit()?.putFloat("gain", v.coerceIn(1f, 4f))?.apply() }
 
+    /** Avtomatik kuchaytirish (AGC): shovqinni ham kuchaytirishi mumkin, shuning uchun standart o'chiq. */
+    var agc: Boolean
+        get() = sp?.getBoolean("agc", false) ?: false
+        set(v) { sp?.edit()?.putBoolean("agc", v)?.apply() }
+
+    private var rawSet: MutableSet<String>? = null
+
+    /** Model eshitgan so'zlar asl imlosi bilan (apostroflar bilan): cheklangan ro'yxat uchun. */
+    fun rawWords(): Set<String> {
+        rawSet?.let { return it }
+        val s = mutableSetOf<String>()
+        try {
+            val arr = JSONArray(sp?.getString("raw_words", "[]") ?: "[]")
+            for (i in 0 until arr.length()) s.add(arr.getString(i))
+        } catch (e: Exception) {
+            // bo'sh boshlaymiz
+        }
+        rawSet = s
+        return s
+    }
+
+    fun addRaw(w: String) {
+        if (w.length < 2 || w.length > 24) return
+        val s = rawWords() as MutableSet<String>
+        if (s.size >= 400) return
+        if (s.add(w)) sp?.edit()?.putString("raw_words", JSONArray(s.toList()).toString())?.apply()
+    }
+
     /** Ovoz bilan javob: tezlik va ton. */
     var ttsRate: Float
         get() = sp?.getFloat("tts_rate", 0.95f) ?: 0.95f
@@ -135,6 +163,7 @@ object Store {
     fun clearLearned() {
         wakeLearned = mutableSetOf()
         aliasMap = LinkedHashMap()
-        sp?.edit()?.remove("wake_learned")?.remove("aliases")?.apply()
+        rawSet = mutableSetOf()
+        sp?.edit()?.remove("wake_learned")?.remove("aliases")?.remove("raw_words")?.apply()
     }
 }

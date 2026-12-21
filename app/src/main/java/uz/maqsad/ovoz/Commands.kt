@@ -24,6 +24,12 @@ sealed class Cmd {
     object Help : Cmd()
     object Time : Cmd()
     object Battery : Cmd()
+    object Back : Cmd()
+    object Recents : Cmd()
+    object Notifs : Cmd()
+    object QuickSettings : Cmd()
+    object Screenshot : Cmd()
+    data class Alarm(val hour: Int, val minute: Int) : Cmd()
     object Answer : Cmd()
     object Reject : Cmd()
     object ReadMsg : Cmd()
@@ -232,6 +238,44 @@ object CommandParser {
         return total
     }
 
+    private fun numOf(t: String): Int? {
+        t.toIntOrNull()?.let { return it }
+        nums[t]?.let { return it }
+        for (suf in listOf("ga", "da", "ka", "dan")) {
+            if (t.endsWith(suf) && t.length > suf.length + 1) nums[t.dropLast(suf.length)]?.let { return it }
+        }
+        return null
+    }
+
+    /** "ertalab olti yarimga budilnik qo'y" -> Alarm(6, 30). Soat aytilmasa hour = -1. */
+    private fun parseAlarm(tk: List<String>): Cmd.Alarm {
+        val vals = ArrayList<Int>()
+        var i = 0
+        while (i < tk.size) {
+            val n = numOf(tk[i])
+            if (n == null) {
+                i++
+                continue
+            }
+            var v = n
+            if (n >= 20 && n % 10 == 0 && i + 1 < tk.size) {
+                val m = numOf(tk[i + 1])
+                if (m != null && m in 1..9) {
+                    v = n + m
+                    i++
+                }
+            }
+            vals.add(v)
+            i++
+        }
+        var h = vals.getOrNull(0) ?: return Cmd.Alarm(-1, 0)
+        val half = has(tk, "yarim", "половин")
+        val m = vals.getOrNull(1) ?: if (half) 30 else 0
+        if (h in 1..11 && has(tk, "kech", "tushdan", "вечер", "днем", "днём", "aksam")) h += 12
+        if (h > 23 || m > 59) return Cmd.Alarm(-1, 0)
+        return Cmd.Alarm(h, m)
+    }
+
     private fun isChanWord(t: String) = chanOf(t) != null
 
     private fun chanOf(t: String): Chan? = when {
@@ -309,6 +353,18 @@ object CommandParser {
             }.joinToString(" ")
             return Cmd.Search(kind!!, q)
         }
+
+        // 0d) Telefon boshqaruvi
+        if (has(tk, "skrinshot", "скриншот", "снимок", "goruntusu") ||
+            (has(tk, "ekran", "экран") && has(tk, "rasm"))
+        ) return Cmd.Screenshot
+        if (has(tk, "bildirishnoma", "уведомлен") && !has(tk, "oqi", "прочит")) return Cmd.Notifs
+        if (has(tk, "tezkor", "быстр")) return Cmd.QuickSettings
+        if (has(tk, "oxirgi", "последн") && has(tk, "ilova", "приложен")) return Cmd.Recents
+        if (has(tk, "ortga", "вернись") || (has(tk, "orqaga") && has(tk, "qayt"))) return Cmd.Back
+        if (has(tk, "budilnik", "будильник", "uygot", "alarm") &&
+            has(tk, "qoy", "ornat", "ставь", "постав", "kur")
+        ) return parseAlarm(tk)
 
         // 1) "Hozir nima chalinayapti / kim kuylayapti"
         val ask = has(tk, "kim", "nima", "qanday", "qaysi", "кто", "что", "какая", "какой", "hangi") ||

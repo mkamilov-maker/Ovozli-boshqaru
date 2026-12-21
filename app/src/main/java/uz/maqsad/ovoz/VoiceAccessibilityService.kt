@@ -51,6 +51,17 @@ class VoiceAccessibilityService : AccessibilityService() {
 
     fun home(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
+    fun back(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+
+    fun recents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
+
+    fun notifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+
+    fun quickSettings(): Boolean = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+
+    fun screenshot(): Boolean =
+        if (Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) else false
+
     fun lock(): Boolean =
         if (Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
 

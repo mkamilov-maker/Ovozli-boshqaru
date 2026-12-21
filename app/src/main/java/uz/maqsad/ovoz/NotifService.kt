@@ -30,6 +30,7 @@ class NotifService : NotificationListenerService() {
         var onIncomingCall: ((String) -> Unit)? = null
         var onNewMessage: ((Msg) -> Unit)? = null
 
+        private var lastHiddenWarn = 0L
         private var lastCallKey = ""
         private var lastCallTime = 0L
 
@@ -93,6 +94,17 @@ class NotifService : NotificationListenerService() {
 
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
         val text = extractText(ex) ?: return
+        if (text.contains("конфиденциальн", ignoreCase = true) ||
+            text.contains("sensitive", ignoreCase = true) ||
+            text.contains("content hidden", ignoreCase = true)
+        ) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastHiddenWarn > 60000) {
+                lastHiddenWarn = now
+                Bus.addLine("✉ Xabar matni yashirilgan. Telefon: Sozlamalar → Bildirishnomalar → ekran qulfida «hamma mazmunni ko'rsatish»")
+            }
+            return
+        }
         // Bir xil bildirishnoma yangilanishi qayta kelsa, takrorlamaymiz.
         if (recent.takeLast(5).any { it.sender == title && it.text == text }) return
 

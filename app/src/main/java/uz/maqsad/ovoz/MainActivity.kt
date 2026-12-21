@@ -87,6 +87,15 @@ class MainActivity : Activity() {
         }
         content.addView(statusText)
 
+        logText = TextView(this).apply {
+            textSize = 15f
+            setPadding(0, 0, 0, dp(4))
+        }
+        content.addView(logText)
+        content.addView(mkButton("Jurnalni ochish (eshitilganlar, xabarlar, xatolar)") {
+            startActivity(Intent(this@MainActivity, LogActivity::class.java))
+        })
+
         engineBtn = mkButton("") {
             Store.engine = if (Store.engine == "google") "vosk" else "google"
             if (Bus.running) startVoice()
@@ -156,12 +165,6 @@ class MainActivity : Activity() {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             )
         })
-
-        logText = TextView(this).apply {
-            textSize = 16f
-            setPadding(0, dp(12), 0, 0)
-        }
-        content.addView(logText)
 
         scroll = ScrollView(this).apply { addView(content) }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -301,7 +304,6 @@ class MainActivity : Activity() {
         overlayBtn.text = mark(Settings.canDrawOverlays(this)) + "4. Boshqa ilovalar ustida (fonda ochish)"
         batteryBtn.text = mark(batteryOk()) + "5. Batareya cheklovisiz ishlash"
         statusText.text = Bus.status
-        logText.text = Bus.lines.takeLast(40).joinToString("\n")
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        logText.text = Bus.lines.takeLast(3).joinToString("\n")
     }
 }

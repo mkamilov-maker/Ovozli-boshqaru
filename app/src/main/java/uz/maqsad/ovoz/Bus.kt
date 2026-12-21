@@ -21,7 +21,7 @@ object Bus {
     fun addLine(s: String) {
         main.post {
             lines.add(s)
-            if (lines.size > 200) lines.removeAt(0)
+            if (lines.size > 500) lines.removeAt(0)
             onChange?.invoke()
         }
     }

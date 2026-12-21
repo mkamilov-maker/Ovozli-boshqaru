@@ -13,7 +13,7 @@ object Resolver {
         "keyingi", "oldingi", "orqaga", "toxta", "davom", "ovozni", "oshir", "pasaytir",
         "chiroq", "chiroqni", "ochir", "yop", "qongiroq", "taymer", "musiqa", "musiqani",
         "pauza", "pastga", "tepaga", "qulfla", "ekran", "hammasini", "orgat", "buyruqlar",
-        "batareya", "vaqt", "qaysi", "kuylayapti", "chalinayapti", "telefon",
+        "batareya", "vaqt", "skrinshot", "bildirishnoma", "budilnik", "ortga", "qaysi", "kuylayapti", "chalinayapti", "telefon",
         // ruscha
         "следующий", "предыдущий", "назад", "продолжай", "громче", "тише", "фонарик",
         "закрой", "открой", "заблокируй", "экран", "домой", "музыка", "позвони",
@@ -22,12 +22,15 @@ object Resolver {
     )
 
     private val grammarUz = (
-        "keyingi oldingi orqaga toxta davom et ovozni oshir pasaytir chiroqni yoq ochir bosh ekran " +
-            "ekranni qulfla bu qaysi musiqa soat nechi batareya orgat buyruqlar yordam qidir " +
-            "youtubeda internetdan xaritadan qoshigini qoy javob yoz xabarni oqi yangi xabar bormi " +
-            "kotar rad tugat favqulodda kontakt ha yoq bekor pastga tepaga hammasini yop och " +
-            "taymer daqiqaga soniyaga soatga nol bir ikki uch tort besh olti yetti sakkiz toqqiz on " +
-            "yigirma ottiz qirq ellik oltmish pauza davom"
+        "keyingi oldingi orqaga to'xta toxta davom et ovozni oshir pasaytir chiroqni yoq " +
+            "o'chir ochir bosh ekran ekranni qulfla bu qaysi musiqa soat nechi batareya " +
+            "o'rgat orgat buyruqlar yordam qidir youtubeda internetdan xaritadan " +
+            "qo'shig'ini qo'shiq qo'y qoy javob yoz xabarni o'qi oqi yangi xabar bormi " +
+            "ko'tar kotar rad tugat favqulodda kontakt ha yo'q yoq bekor pastga tepaga " +
+            "hammasini yop och taymer daqiqaga soniyaga soatga nol bir ikki uch to'rt tort " +
+            "besh olti yetti sakkiz to'qqiz toqqiz on yigirma o'ttiz ottiz qirq ellik oltmish " +
+            "pauza ortga qayt oxirgi ilovalar bildirishnomalar bildirishnomani ko'rsat " +
+            "tezkor sozlamalar skrinshot rasmi budilnik ertalab kechqurun yarim oy"
         ).split(" ")
 
     private val grammarRu = (
@@ -37,8 +40,9 @@ object Resolver {
         ).split(" ")
 
     private val grammarTr = (
-        "sonraki onceki dur devam et sesi arttir azalt bu hangi sarki feneri ac kapat ana ekran " +
-            "ekrani kilitle saat kac pil ogret komutlar cevapla reddet evet hayir iptal asagi yukari"
+        "sonraki önceki onceki dur devam et sesi arttır arttir azalt bu hangi şarkı sarki feneri aç ac " +
+            "kapat ana ekran ekranı ekrani kilitle saat kaç kac pil öğret ogret komutlar cevapla " +
+            "reddet evet hayır hayir iptal aşağı yukarı asagi"
         ).split(" ")
 
     /** Vosk'ga beriladigan cheklangan so'zlar ro'yxati (JSON). */
@@ -48,6 +52,7 @@ object Resolver {
         for (w in Store.wakeSet()) words.add(w)
         // O'rgatilgan variantlar: model sizning talaffuzingizni qanday eshitgan bo'lsa, o'sha so'zlar.
         for (k in Store.aliases().keys) for (w in k.split(" ")) if (w.isNotBlank()) words.add(w)
+        words.addAll(Store.rawWords())
         val arr = org.json.JSONArray()
         for (w in words) arr.put(w)
         arr.put("[unk]")
@@ -61,7 +66,9 @@ object Resolver {
             c == Cmd.NowPlaying || c == Cmd.TorchOn || c == Cmd.TorchOff || c == Cmd.Home ||
             c == Cmd.Lock || c == Cmd.CloseAll || c == Cmd.Teach || c == Cmd.Help ||
             c == Cmd.Time || c == Cmd.Battery || c == Cmd.Answer || c == Cmd.Reject ||
-            c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos
+            c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos ||
+            c == Cmd.Back || c == Cmd.Recents || c == Cmd.Notifs || c == Cmd.QuickSettings ||
+            c == Cmd.Screenshot
 
     /** Parserga beriladigan, tuzatilgan matn. */
     fun resolve(text: String): String {

@@ -451,7 +451,7 @@ class VoiceService : Service(), RecognitionListener {
 
     /** Cheklangan tanuvchi natijasiga ishonsa bo'ladimi (faqat aniq yopiq buyruqlar uchun). */
     private fun trustGrammar(gram: String): Boolean {
-        if (gram.isBlank() || gram.contains("[unk]") || inSpecial()) return false
+        if (gram.isBlank() || inSpecial()) return false
         val tk = CommandParser.tokens(gram)
         if (tk.isEmpty()) return false
         val wi = if (Store.wakeEnabled) Resolver.wakeEnd(tk) else -1
@@ -463,9 +463,10 @@ class VoiceService : Service(), RecognitionListener {
     private fun onMicFinal(freeJson: String, gramJson: String?) {
         val (ft, fc) = parseResult(freeJson)
         val (gt, gc) = parseResult(gramJson)
-        if (trustGrammar(gt)) {
-            if (ft.isNotBlank() && ft != gt) Bus.addLine("  (erkin: $ft)")
-            handleUtterance(gt, gc)
+        val gtClean = gt.replace("[unk]", " ").trim().replace(Regex("\\s+"), " ")
+        if (trustGrammar(gtClean)) {
+            if (ft.isNotBlank() && ft != gtClean) Bus.addLine("  (erkin: $ft)")
+            handleUtterance(gtClean, gc)
         } else if (ft.isNotBlank()) {
             handleUtterance(ft, fc)
         }
@@ -780,6 +781,7 @@ class VoiceService : Service(), RecognitionListener {
         teachMisses = 0
         val item = teachItems[teachPos]
         Bus.addLine("  ✎ $text")
+        for (w in text.lowercase().split(Regex("\\s+"))) if (w.isNotBlank()) Store.addRaw(w)
         if (item.wake) {
             val joined = Text.norm(tk.joinToString(""))
             Store.addWake(joined)

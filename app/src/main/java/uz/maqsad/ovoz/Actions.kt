@@ -109,6 +109,12 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 Cmd.Time -> timeNow()
                 Cmd.Battery -> batteryNow()
                 is Cmd.Search -> search(c.kind, c.query)
+                Cmd.Back -> global("Orqaga") { it.back() }
+                Cmd.Recents -> global("Oxirgi ilovalar") { it.recents() }
+                Cmd.Notifs -> global("Bildirishnomalar") { it.notifications() }
+                Cmd.QuickSettings -> global("Tezkor sozlamalar") { it.quickSettings() }
+                Cmd.Screenshot -> global("Skrinshot olindi") { it.screenshot() }
+                is Cmd.Alarm -> alarm(c.hour, c.minute)
                 Cmd.Answer -> answerCall()
                 Cmd.Reject -> rejectCall()
                 Cmd.ReadMsg -> readMessages()
@@ -119,6 +125,24 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         } catch (e: Exception) {
             "Xato: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    // ---------- Telefon boshqaruvi, budilnik ----------
+
+    private fun global(label: String, f: (VoiceAccessibilityService) -> Boolean): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        return if (f(svc)) label else "Bajarib bo'lmadi"
+    }
+
+    private fun alarm(h: Int, m: Int): String {
+        if (h < 0) return "Soat nechiga? Masalan: «ertalab oltiga budilnik qo'y»."
+        val i = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, h)
+            .putExtra(AlarmClock.EXTRA_MINUTES, m)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Ovozli boshqaruv")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        return if (launch(i)) String.format(Locale.US, "Budilnik qo'yildi: %02d:%02d", h, m)
+        else "Soat ilovasi budilnikni qabul qilmadi."
     }
 
     // ---------- Qidirish ----------

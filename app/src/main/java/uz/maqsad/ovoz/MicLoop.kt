@@ -87,7 +87,7 @@ class MicLoop(
                 return
             }
             val sid = rec.audioSessionId
-            runCatching { if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(sid)?.let { it.enabled = true; effects.add(it) } }
+            runCatching { if (Store.agc && AutomaticGainControl.isAvailable()) AutomaticGainControl.create(sid)?.let { it.enabled = true; effects.add(it) } }
             runCatching { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(sid)?.let { it.enabled = true; effects.add(it) } }
             runCatching { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(sid)?.let { it.enabled = true; effects.add(it) } }
 
