@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var teachBtn: Button
     private lateinit var clearBtn: Button
     private lateinit var autoReadBtn: Button
+    private lateinit var gainBtn: Button
     private lateinit var sosBtn: Button
     private lateinit var statusText: TextView
     private lateinit var logText: TextView
@@ -107,12 +108,17 @@ class MainActivity : Activity() {
             Store.autoRead = !Store.autoRead
             render()
         }
+        gainBtn = mkButton("") {
+            Store.gain = if (Store.gain >= 4f) 1f else Store.gain + 1f
+            if (Bus.running) startVoice()
+            render()
+        }
         sosBtn = mkButton("") {
             Store.sosName = ""
             Store.sosNumber = ""
             render()
         }
-        for (b in listOf(engineBtn, wakeBtn, speakBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
+        for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
 
         content.addView(TextView(this).apply {
             text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
@@ -261,6 +267,7 @@ class MainActivity : Activity() {
     private fun render() {
         langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
         mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        gainBtn.text = "Mikrofon kuchaytirish (Vosk): ${Store.gain.toInt()}x  (past ovoz bo'lsa oshiring)"
         autoReadBtn.text = "Kelgan xabarlarni o'zi o'qib bersin: " + if (Store.autoRead) "HA" else "yo'q"
         sosBtn.text = if (Store.sosNumber.isBlank())
             "Favqulodda kontakt yo'q. Ovozda: «favqulodda kontakt Ona»"

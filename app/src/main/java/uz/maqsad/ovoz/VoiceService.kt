@@ -24,7 +24,6 @@ import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
 
 /**
  * Fon xizmati: ilova yopiq yoki boshqa ilova ochiq bo'lsa ham mikrofonni eshitib turadi
@@ -47,7 +46,7 @@ class VoiceService : Service(), RecognitionListener {
 
     private var model: Model? = null
     private var loadedLang: String? = null
-    private var speech: SpeechService? = null
+    private var speech: MicLoop? = null
     private var lang = "uz"
 
     @Volatile
@@ -215,9 +214,21 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun begin() {
         try {
-            val rec = Recognizer(model, SAMPLE_RATE)
-            rec.setWords(true)
-            speech = SpeechService(rec, SAMPLE_RATE).also { it.startListening(this) }
+            val m = model ?: return
+            speech = MicLoop(
+                m, Resolver.grammarJson(lang), Store.gain,
+                onFinal = { fr, g -> main.post { onMicFinal(fr, g) } },
+                onPartial = { p ->
+                    val t = runCatching { JSONObject(p).optString("partial") }.getOrNull()
+                    if (!t.isNullOrBlank()) Bus.updateStatus("... $t")
+                },
+                onFail = { msg ->
+                    main.post {
+                        Bus.updateStatus(msg)
+                        stopAll()
+                    }
+                }
+            ).also { it.start() }
             Bus.updateStatus(
                 if (Store.wakeEnabled) "Eshityapman... avval «Oy» deng" else "Eshityapman... gapiring"
             )
@@ -412,6 +423,45 @@ class VoiceService : Service(), RecognitionListener {
 
     override fun onTimeout() {
         Bus.updateStatus("Vaqt tugadi.")
+    }
+
+    // ---------- Ikki tanuvchi natijasini tanlash ----------
+
+    /** (matn, o'rtacha ishonch) */
+    private fun parseResult(json: String?): Pair<String, Double> {
+        if (json == null) return "" to 1.0
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return "" to 1.0
+        val text = o.optString("text")
+        var conf = 1.0
+        val arr = o.optJSONArray("result")
+        if (arr != null && arr.length() > 0) {
+            var sum = 0.0
+            for (i in 0 until arr.length()) sum += arr.getJSONObject(i).optDouble("conf", 1.0)
+            conf = sum / arr.length()
+        }
+        return text to conf
+    }
+
+    /** Cheklangan tanuvchi natijasiga ishonsa bo'ladimi (faqat aniq yopiq buyruqlar uchun). */
+    private fun trustGrammar(gram: String): Boolean {
+        if (gram.isBlank() || gram.contains("[unk]") || inSpecial()) return false
+        val tk = CommandParser.tokens(gram)
+        if (tk.isEmpty()) return false
+        val wi = if (Store.wakeEnabled) Resolver.wakeEnd(tk) else -1
+        val rest = tk.drop(wi + 1).joinToString(" ")
+        if (rest.isBlank()) return wi >= 0
+        return Resolver.isClosed(CommandParser.parse(Resolver.resolve(rest)))
+    }
+
+    private fun onMicFinal(freeJson: String, gramJson: String?) {
+        val (ft, fc) = parseResult(freeJson)
+        val (gt, gc) = parseResult(gramJson)
+        if (trustGrammar(gt)) {
+            if (ft.isNotBlank() && ft != gt) Bus.addLine("  (erkin: $ft)")
+            handleUtterance(gt, gc)
+        } else if (ft.isNotBlank()) {
+            handleUtterance(ft, fc)
+        }
     }
 
     // ---------- Jarvis va buyruqlar ----------

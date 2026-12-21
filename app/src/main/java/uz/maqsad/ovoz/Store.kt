@@ -40,6 +40,11 @@ object Store {
         get() = sp?.getString("engine", "vosk") ?: "vosk"
         set(v) { sp?.edit()?.putString("engine", v)?.apply() }
 
+    /** Dasturiy mikrofon kuchaytirish (past ovoz uchun): 1, 2, 3 yoki 4 marta. */
+    var gain: Float
+        get() = sp?.getFloat("gain", 1f) ?: 1f
+        set(v) { sp?.edit()?.putFloat("gain", v.coerceIn(1f, 4f))?.apply() }
+
     /** Favqulodda kontakt (SOS). */
     var sosName: String
         get() = sp?.getString("sos_name", "") ?: ""

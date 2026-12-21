@@ -21,6 +21,48 @@ object Resolver {
         "sonraki", "onceki", "devam", "fener", "kapat", "kilitle", "ses", "muzik"
     )
 
+    private val grammarUz = (
+        "keyingi oldingi orqaga toxta davom et ovozni oshir pasaytir chiroqni yoq ochir bosh ekran " +
+            "ekranni qulfla bu qaysi musiqa soat nechi batareya orgat buyruqlar yordam qidir " +
+            "youtubeda internetdan xaritadan qoshigini qoy javob yoz xabarni oqi yangi xabar bormi " +
+            "kotar rad tugat favqulodda kontakt ha yoq bekor pastga tepaga hammasini yop och " +
+            "taymer daqiqaga soniyaga soatga nol bir ikki uch tort besh olti yetti sakkiz toqqiz on " +
+            "yigirma ottiz qirq ellik oltmish pauza davom"
+        ).split(" ")
+
+    private val grammarRu = (
+        "следующий предыдущий назад стоп продолжай громче тише что играет включи выключи фонарик " +
+            "домой заблокируй экран который час заряд обучение помощь ответь возьми трубку отклони " +
+            "прочитай сообщения напиши ответ помогите да нет отмена вниз вверх закрой открой все"
+        ).split(" ")
+
+    private val grammarTr = (
+        "sonraki onceki dur devam et sesi arttir azalt bu hangi sarki feneri ac kapat ana ekran " +
+            "ekrani kilitle saat kac pil ogret komutlar cevapla reddet evet hayir iptal asagi yukari"
+        ).split(" ")
+
+    /** Vosk'ga beriladigan cheklangan so'zlar ro'yxati (JSON). */
+    fun grammarJson(lang: String): String {
+        val words = LinkedHashSet<String>()
+        words.addAll(when (lang) { "ru" -> grammarRu; "tr" -> grammarTr; else -> grammarUz })
+        for (w in Store.wakeSet()) words.add(w)
+        // O'rgatilgan variantlar: model sizning talaffuzingizni qanday eshitgan bo'lsa, o'sha so'zlar.
+        for (k in Store.aliases().keys) for (w in k.split(" ")) if (w.isNotBlank()) words.add(w)
+        val arr = org.json.JSONArray()
+        for (w in words) arr.put(w)
+        arr.put("[unk]")
+        return arr.toString()
+    }
+
+    /** Faqat bitta-ikki so'zdan iborat "yopiq" buyruqlar: cheklangan tanuvchiga ishonsa bo'ladi. */
+    fun isClosed(c: Cmd): Boolean =
+        c == Cmd.Next || c == Cmd.Prev || c == Cmd.SwipeNext || c == Cmd.SwipePrev ||
+            c == Cmd.Pause || c == Cmd.Play || c == Cmd.VolUp || c == Cmd.VolDown ||
+            c == Cmd.NowPlaying || c == Cmd.TorchOn || c == Cmd.TorchOff || c == Cmd.Home ||
+            c == Cmd.Lock || c == Cmd.CloseAll || c == Cmd.Teach || c == Cmd.Help ||
+            c == Cmd.Time || c == Cmd.Battery || c == Cmd.Answer || c == Cmd.Reject ||
+            c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos
+
     /** Parserga beriladigan, tuzatilgan matn. */
     fun resolve(text: String): String {
         val tk = CommandParser.tokens(text)
