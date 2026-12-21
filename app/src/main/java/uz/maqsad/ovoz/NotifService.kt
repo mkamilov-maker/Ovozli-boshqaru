@@ -26,6 +26,7 @@ class NotifService : NotificationListenerService() {
 
     companion object {
         val recent = ArrayList<Msg>()
+        var connected = false
         var onIncomingCall: ((String) -> Unit)? = null
         var onNewMessage: ((Msg) -> Unit)? = null
 
@@ -56,6 +57,26 @@ class NotifService : NotificationListenerService() {
         }
     }
 
+    override fun onListenerConnected() {
+        connected = true
+        Bus.addLine("— Bildirishnoma kuzatuvchisi ulandi —")
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+    }
+
+    /** Xabar matnini turli joylardan qidiradi (Telegram/WhatsApp turlicha joylashtiradi). */
+    private fun extractText(ex: Bundle): String? {
+        ex.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+        ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+        ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.lastOrNull()?.toString()
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        @Suppress("DEPRECATION")
+        val last = ex.getParcelableArray("android.messages")?.lastOrNull() as? Bundle
+        return last?.getCharSequence("text")?.toString()?.takeIf { it.isNotBlank() }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (sbn.packageName == packageName) return
@@ -71,8 +92,7 @@ class NotifService : NotificationListenerService() {
         if (!isMsg) return
 
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return
-        if (text.isBlank()) return
+        val text = extractText(ex) ?: return
         // Bir xil bildirishnoma yangilanishi qayta kelsa, takrorlamaymiz.
         if (recent.takeLast(5).any { it.sender == title && it.text == text }) return
 

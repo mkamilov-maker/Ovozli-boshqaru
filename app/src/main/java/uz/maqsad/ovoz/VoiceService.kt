@@ -93,6 +93,13 @@ class VoiceService : Service(), RecognitionListener {
         super.onCreate()
         LibVosk.setLogLevel(LogLevel.WARNINGS)
         Store.init(this)
+        if (!NotifService.connected) {
+            runCatching {
+                android.service.notification.NotificationListenerService.requestRebind(
+                    android.content.ComponentName(this, NotifService::class.java)
+                )
+            }
+        }
         actions = Actions(this) { lang }
         NotifService.onIncomingCall = { who ->
             main.post {
