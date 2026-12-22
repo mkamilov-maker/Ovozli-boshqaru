@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var rateBtn: Button
     private lateinit var pitchBtn: Button
     private lateinit var sosBtn: Button
+    private lateinit var voiceSetBtn: Button
     private lateinit var statusText: TextView
     private lateinit var logText: TextView
     private lateinit var scroll: ScrollView
@@ -139,7 +140,10 @@ class MainActivity : Activity() {
         sosBtn = mkButton("") {
             startActivity(Intent(this, SosActivity::class.java))
         }
-        for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, rateBtn, pitchBtn, autoReadBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
+        voiceSetBtn = mkButton("Ovoz sozlamalari: chaqiruv so'zi (Oy/Klod), javob ovozi, faqat mening ovozim") {
+            startActivity(Intent(this, VoiceSettingsActivity::class.java))
+        }
+        for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, rateBtn, pitchBtn, autoReadBtn, voiceSetBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
 
         content.addView(TextView(this).apply {
             text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
@@ -290,9 +294,9 @@ class MainActivity : Activity() {
             "${Store.botChats().size} Telegram"
         engineBtn.text = "Eshitish dvigateli: " +
             if (Store.engine == "google") "GOOGLE (internet, aniqroq)" else "VOSK (internetsiz)"
-        wakeBtn.text = "Chaqiruv («Oy») rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «Oy» deng)" else "o'chirilgan (hamma gap buyruq)"
+        wakeBtn.text = "Chaqiruv («${Store.wakeWord}») rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «${Store.wakeWord}» deng)" else "o'chirilgan (hamma gap buyruq)"
         speakBtn.text = "Javoblarni ovozda aytish: " + if (Store.speakReplies) "HA" else "yo'q (faqat signal)"
-        teachBtn.text = "O'rgatish: «Oy» va buyruqlarni o'z talaffuzimga"
+        teachBtn.text = "O'rgatish: «${Store.wakeWord}» va buyruqlarni o'z talaffuzimga"
         clearBtn.text = "O'rgatilganlarni tozalash (${Store.learnedCount()} ta)"
         permBtn.text = mark(permsOk()) + "1. Ruxsatlar: mikrofon, kontakt, qo'ng'iroq, SMS, joylashuv"
         a11yBtn.text = mark(VoiceAccessibilityService.instance != null) +

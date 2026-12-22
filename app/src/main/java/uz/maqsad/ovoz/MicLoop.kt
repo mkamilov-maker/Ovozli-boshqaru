@@ -22,10 +22,14 @@ class MicLoop(
     private val gain: Float,
     private val onFinal: (String, String?) -> Unit,
     private val onPartial: (String) -> Unit,
-    private val onFail: (String) -> Unit
+    private val onFail: (String) -> Unit,
+    spk: org.vosk.SpeakerModel? = null
 ) {
     private val rate = 16000
-    private val free = Recognizer(model, rate.toFloat()).also { it.setWords(true) }
+    private val free = Recognizer(model, rate.toFloat()).also {
+        it.setWords(true)
+        if (spk != null) it.setSpeakerModel(spk)
+    }
     private val gram: Recognizer? = if (grammar == null) null else try {
         Recognizer(model, rate.toFloat(), grammar).also { it.setWords(true) }
     } catch (e: Exception) {

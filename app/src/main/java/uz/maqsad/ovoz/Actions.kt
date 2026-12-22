@@ -665,10 +665,19 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             }
         }
         if (!ok) return false
+        val wanted = Store.ttsVoice
+        if (wanted.isNotBlank()) {
+            try {
+                t.voices?.firstOrNull { it.name == wanted }?.let { t.voice = it }
+            } catch (e: Exception) {
+                // tanlangan ovoz yo'q bo'lsa, avtomatik ovoz qoladi
+            }
+        }
         t.setSpeechRate(Store.ttsRate)
         t.setPitch(Store.ttsPitch)
         // O'zbekcha ovoz bo'lmasa, turkcha ovoz o'qiydi: matnni turkcha imloga o'tkazamiz.
-        val reading = if (langProvider() == "uz" && t.voice?.locale?.language == "tr") {
+        val vl = t.voice?.locale?.language
+        val reading = if (langProvider() == "uz" && (vl == "tr" || vl == "az")) {
             Say.toTurkishReading(text)
         } else text
         spokeThisTurn = true

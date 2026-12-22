@@ -41,7 +41,7 @@ object Say {
 
     fun help(lang: String) = pick(
         lang,
-        "Oy deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
+        "${Store.wakeWord} deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
             "chiroqni yoq, telegramni och, onamga qo'ng'iroq qil, besh daqiqaga taymer qo'y, " +
             "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, yordam, men xavfsizman.",
         "Скажите Джарвис, затем команду. Например: следующий, предыдущий, стоп, продолжай, громче, " +
@@ -80,15 +80,33 @@ object Say {
     fun saved(lang: String) = pick(lang, "Saqlandi", "Сохранено", "Kaydedildi")
     fun sosNone(lang: String) = pick(
         lang,
-        "Favqulodda kontakt yo'q. Ayting: favqulodda kontakt, va ism",
-        "Нет экстренного контакта. Скажите: экстренный контакт и имя",
-        "Acil kişi yok. Söyleyin: acil kişi ve isim"
+        "Favqulodda kontakt yo'q. Ilovada favqulodda yordam sozlamalarini oching",
+        "Нет экстренных контактов. Откройте настройки экстренной помощи в приложении",
+        "Acil kişi yok. Uygulamada acil yardım ayarlarını açın"
     )
     fun sosStart(lang: String, name: String) = pick(
         lang,
-        "Yordam chaqirilmoqda: $name. Bekor qilish uchun yo'q deng",
-        "Вызываю помощь: $name. Для отмены скажите нет",
-        "Yardım çağrılıyor: $name. İptal için hayır deyin"
+        "Yordam chaqirilmoqda. Bekor qilish uchun yo'q deng",
+        "Вызываю помощь. Для отмены скажите нет",
+        "Yardım çağrılıyor. İptal için hayır deyin"
+    )
+    fun enrollStart(lang: String) = pick(
+        lang,
+        "Ovoz izingizni o'rgataman. Oltita uzunroq gap ayting. Masalan: bugun havo juda yaxshi, men ishga ketyapman",
+        "Запоминаю ваш голос. Скажите шесть длинных фраз. Например: сегодня очень хорошая погода, я иду на работу",
+        "Sesinizi öğreniyorum. Altı uzun cümle söyleyin. Örneğin: bugün hava çok güzel, işe gidiyorum"
+    )
+    fun enrollLonger(lang: String) = pick(
+        lang, "Qisqa bo'ldi. Uzunroq gapiring", "Слишком коротко. Говорите длиннее", "Kısa oldu. Daha uzun konuşun"
+    )
+    fun enrollDone(lang: String) = pick(
+        lang,
+        "Ovoz izingiz saqlandi. Endi faqat sizning ovozingizga javob beraman",
+        "Голос сохранён. Теперь я отвечаю только вам",
+        "Sesiniz kaydedildi. Artık sadece sizi dinleyeceğim"
+    )
+    fun enrollStopped(lang: String) = pick(
+        lang, "Ovoz izi saqlanmadi", "Голос не сохранён", "Ses kaydedilmedi"
     )
     fun sosNameAsk(lang: String) = pick(
         lang,
@@ -146,7 +164,7 @@ object Say {
     /** O'rgatiladigan so'zlar ro'yxati. canon - parser tushunadigan to'g'ri ibora. */
     fun teachItems(lang: String): List<TeachItem> = when (lang) {
         "ru" -> listOf(
-            TeachItem("Джарвис", "", true),
+            TeachItem(if (Store.wakeWord == "Klod") "Клод" else "Джарвис", "", true),
             TeachItem("следующий", "следующий"),
             TeachItem("предыдущий", "предыдущий"),
             TeachItem("стоп", "стоп"),
@@ -160,7 +178,7 @@ object Say {
             TeachItem("заблокируй экран", "заблокируй экран")
         )
         "tr" -> listOf(
-            TeachItem("Jarvis", "", true),
+            TeachItem(if (Store.wakeWord == "Klod") "Klod" else "Jarvis", "", true),
             TeachItem("sonraki", "sonraki"),
             TeachItem("önceki", "onceki"),
             TeachItem("dur", "dur"),
@@ -174,7 +192,7 @@ object Say {
             TeachItem("ekranı kilitle", "ekrani kilitle")
         )
         else -> listOf(
-            TeachItem("Oy", "", true),
+            TeachItem(Store.wakeWord, "", true),
             TeachItem("keyingi", "keyingi"),
             TeachItem("oldingi", "oldingi"),
             TeachItem("to'xta", "toxta"),

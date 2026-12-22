@@ -18,7 +18,8 @@ object Store {
     /** Standart variantlar (Text.norm shaklida). */
     private val defaultWake = setOf(
         "oy", "hoy", "oyy", "jarvis", "djarvis", "jarvic", "charvis", "jarvi", "carvis",
-        "xarvis", "jarviz", "garvis", "yarvis", "jarvus", "jarvas"
+        "xarvis", "jarviz", "garvis", "yarvis", "jarvus", "jarvas",
+        "klod", "klot", "claude", "klaud", "kloud", "klad", "klaut", "clod", "glod", "kold"
     )
 
     fun init(ctx: Context) {
@@ -187,6 +188,47 @@ object Store {
 
     fun removeBotChat(id: Long) {
         saveChats(botChats().filter { it.id != id })
+    }
+
+    /** Chaqiruv so'zi (ekranda va o'rgatishda ishlatiladi): "Oy" yoki "Klod" (Claude). */
+    var wakeWord: String
+        get() = sp?.getString("wake_word", "Oy") ?: "Oy"
+        set(v) { sp?.edit()?.putString("wake_word", v)?.apply() }
+
+    /** Tanlangan TTS ovozi nomi (bo'sh = avtomatik). */
+    var ttsVoice: String
+        get() = sp?.getString("tts_voice", "") ?: ""
+        set(v) { sp?.edit()?.putString("tts_voice", v)?.apply() }
+
+    /** Faqat o'z ovozimga javob berish (Vosk rejimida). */
+    var speakerOnly: Boolean
+        get() = sp?.getBoolean("spk_only", false) ?: false
+        set(v) { sp?.edit()?.putBoolean("spk_only", v)?.apply() }
+
+    /** Ovoz izi masofasi chegarasi: kichik = qattiqroq. */
+    var spkThreshold: Float
+        get() = sp?.getFloat("spk_thr", 0.45f) ?: 0.45f
+        set(v) { sp?.edit()?.putFloat("spk_thr", v)?.apply() }
+
+    fun voicePrint(): FloatArray? {
+        val s = sp?.getString("voice_print", "") ?: ""
+        if (s.isBlank()) return null
+        return try {
+            val a = JSONArray(s)
+            FloatArray(a.length()) { a.getDouble(it).toFloat() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun setVoicePrint(v: FloatArray?) {
+        if (v == null) {
+            sp?.edit()?.remove("voice_print")?.apply()
+            return
+        }
+        val a = JSONArray()
+        for (x in v) a.put(x.toDouble())
+        sp?.edit()?.putString("voice_print", a.toString())?.apply()
     }
 
     /** Kelgan xabarlarni o'zi o'qib bersinmi. */

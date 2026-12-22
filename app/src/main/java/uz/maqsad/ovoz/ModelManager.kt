@@ -12,7 +12,8 @@ object ModelManager {
     private val URLS = mapOf(
         "uz" to "https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip",
         "ru" to "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip",
-        "tr" to "https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip"
+        "tr" to "https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip",
+        "spk" to "https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip"
     )
 
     /** Modelni tayyorlaydi (kerak bo'lsa yuklaydi) va papkasini qaytaradi. Orqa oqimda chaqiring. */

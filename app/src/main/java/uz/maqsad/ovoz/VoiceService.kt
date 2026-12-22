@@ -35,6 +35,7 @@ class VoiceService : Service(), RecognitionListener {
         const val ACTION_START = "uz.maqsad.ovoz.START"
         const val ACTION_STOP = "uz.maqsad.ovoz.STOP"
         const val ACTION_TEACH = "uz.maqsad.ovoz.TEACH"
+        const val ACTION_ENROLL = "uz.maqsad.ovoz.ENROLL"
         const val EXTRA_LANG = "lang"
         private const val CHANNEL_ID = "voice"
         private const val NOTIF_ID = 1
@@ -45,6 +46,7 @@ class VoiceService : Service(), RecognitionListener {
     private lateinit var actions: Actions
 
     private var model: Model? = null
+    private var spkModel: org.vosk.SpeakerModel? = null
     private var loadedLang: String? = null
     private var speech: MicLoop? = null
     private var lang = "uz"
@@ -79,6 +81,12 @@ class VoiceService : Service(), RecognitionListener {
             actions.speak(Say.cancelled(lang))
         }
     }
+
+    // Ovoz izini o'rgatish
+    private var enrolling = false
+    private var pendingEnroll = false
+    private val enrollVecs = ArrayList<FloatArray>()
+    private val enrollTimeout = Runnable { if (enrolling) finishEnroll(false) }
 
     // O'rgatish rejimi
     private var teaching = false
@@ -137,6 +145,10 @@ class VoiceService : Service(), RecognitionListener {
         stopped = false
         forceVosk = false
         if (intent?.action == ACTION_TEACH) pendingTeach = true
+        if (intent?.action == ACTION_ENROLL) {
+            pendingEnroll = true
+            forceVosk = true // ovoz izi faqat Vosk bilan olinadi
+        }
         lang = intent?.getStringExtra(EXTRA_LANG) ?: lang
         Bus.lang = lang
         try {
@@ -199,7 +211,7 @@ class VoiceService : Service(), RecognitionListener {
             startGoogle()
             return
         }
-        if (model != null && loadedLang == lang) {
+        if (model != null && loadedLang == lang && (!needSpk() || spkModel != null)) {
             begin()
             return
         }
@@ -212,14 +224,29 @@ class VoiceService : Service(), RecognitionListener {
                 val dir = ModelManager.ensure(this, requested) { Bus.updateStatus(it) }
                 Bus.updateStatus("Model xotiraga yuklanmoqda...")
                 val m = Model(dir.absolutePath)
+                var sm: org.vosk.SpeakerModel? = null
+                if (needSpk()) {
+                    try {
+                        Bus.updateStatus("Ovoz izi modeli tayyorlanmoqda...")
+                        val sdir = ModelManager.ensure(this, "spk") { Bus.updateStatus(it) }
+                        sm = org.vosk.SpeakerModel(sdir.absolutePath)
+                    } catch (e: Throwable) {
+                        Bus.addLine("— Ovoz izi modeli yuklanmadi: ${e.message}. «Faqat mening ovozim» ishlamaydi —")
+                    }
+                }
                 main.post {
                     loading = false
                     if (stopped) {
                         m.close()
+                        sm?.close()
                         return@post
                     }
                     model?.close()
                     model = m
+                    if (sm != null) {
+                        spkModel?.close()
+                        spkModel = sm
+                    }
                     loadedLang = requested
                     if (lang == requested) begin() else startListeningFlow()
                 }
@@ -246,12 +273,16 @@ class VoiceService : Service(), RecognitionListener {
                         Bus.updateStatus(msg)
                         stopAll()
                     }
-                }
+                },
+                spk = if (needSpk()) spkModel else null
             ).also { it.start() }
             Bus.updateStatus(
-                if (Store.wakeEnabled) "Eshityapman... avval «Oy» deng" else "Eshityapman... gapiring"
+                if (Store.wakeEnabled) "Eshityapman... avval «${Store.wakeWord}» deng" else "Eshityapman... gapiring"
             )
-            if (pendingTeach) {
+            if (pendingEnroll) {
+                pendingEnroll = false
+                startEnroll()
+            } else if (pendingTeach) {
                 pendingTeach = false
                 startTeach()
             }
@@ -275,7 +306,7 @@ class VoiceService : Service(), RecognitionListener {
             val r = SpeechRecognizer.createSpeechRecognizer(this)
             r.setRecognitionListener(googleListener)
             gRec = r
-            Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «Oy» deng" else "gapiring")
+            Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «${Store.wakeWord}» deng" else "gapiring")
             if (pendingTeach) {
                 pendingTeach = false
                 startTeach()
@@ -405,8 +436,11 @@ class VoiceService : Service(), RecognitionListener {
         main.removeCallbacks(teachTimeout)
         stopSpeech()
         stopGoogle()
+        main.removeCallbacks(enrollTimeout)
         model?.close()
         model = null
+        spkModel?.close()
+        spkModel = null
         actions.shutdown()
         Bus.updateRunning(false)
         super.onDestroy()
@@ -475,15 +509,92 @@ class VoiceService : Service(), RecognitionListener {
         return Resolver.isClosed(CommandParser.parse(Resolver.resolve(rest)))
     }
 
+    private fun needSpk() =
+        (Store.engine == "vosk" || forceVosk) && (Store.speakerOnly || pendingEnroll || enrolling)
+
     private fun onMicFinal(freeJson: String, gramJson: String?) {
         val (ft, fc) = parseResult(freeJson)
         val (gt, gc) = parseResult(gramJson)
+        if (enrolling) {
+            if (ft.isNotBlank()) onEnrollSample(freeJson, ft)
+            return
+        }
         val gtClean = gt.replace("[unk]", " ").trim().replace(Regex("\\s+"), " ")
         if (trustGrammar(gtClean)) {
+            if (!speakerOk(freeJson, gtClean)) return
             if (ft.isNotBlank() && ft != gtClean) Bus.addLine("  (erkin: $ft)")
             handleUtterance(gtClean, gc)
         } else if (ft.isNotBlank()) {
+            if (!speakerOk(freeJson, ft)) return
             handleUtterance(ft, fc)
+        }
+    }
+
+    /** "Faqat mening ovozim" yoqilgan bo'lsa, boshqa odam gapini o'tkazmaydi. Favqulodda buyruqlar doim o'tadi. */
+    private fun speakerOk(freeJson: String, text: String): Boolean {
+        if (!Store.speakerOnly || teaching || sosRunnable != null) return true
+        if (spkModel == null) return true
+        val print = Store.voicePrint() ?: return true
+        val c = CommandParser.parse(Resolver.resolve(text))
+        if (c == Cmd.Sos || c == Cmd.Safe || c == Cmd.Answer || c == Cmd.Reject) return true
+        val v = Spk.vector(freeJson) ?: return true
+        val d = Spk.cosDist(v, print)
+        val ds = String.format(java.util.Locale.US, "%.2f", d)
+        if (d > Store.spkThreshold) {
+            Bus.addLine("· (boshqa ovoz, masofa $ds) $text")
+            return false
+        }
+        Bus.addLine("  (ovoz masofasi $ds)")
+        return true
+    }
+
+    // ---------- Ovoz izini o'rgatish ----------
+
+    private fun startEnroll() {
+        enrolling = true
+        enrollVecs.clear()
+        armedUntil = 0
+        Bus.addLine("— Ovoz izini o'rgatish boshlandi (6 ta uzun gap) —")
+        actions.speak(Say.enrollStart(lang))
+        main.removeCallbacks(enrollTimeout)
+        main.postDelayed(enrollTimeout, 60000)
+    }
+
+    private fun onEnrollSample(freeJson: String, text: String) {
+        val tk = CommandParser.tokens(text)
+        if (Say.isCancel(tk)) {
+            finishEnroll(false)
+            return
+        }
+        val v = Spk.vector(freeJson)
+        if (v == null || Spk.frames(freeJson) < 100) {
+            Bus.addLine("  ✎ qisqa: $text")
+            actions.speak(Say.enrollLonger(lang))
+            return
+        }
+        enrollVecs.add(v)
+        Bus.addLine("  ✎ ${enrollVecs.size}/6: $text")
+        main.removeCallbacks(enrollTimeout)
+        main.postDelayed(enrollTimeout, 40000)
+        if (enrollVecs.size >= 6) finishEnroll(true) else actions.speak(Say.more(lang))
+    }
+
+    private fun finishEnroll(done: Boolean) {
+        main.removeCallbacks(enrollTimeout)
+        enrolling = false
+        if (done && enrollVecs.isNotEmpty()) {
+            Store.setVoicePrint(Spk.mean(enrollVecs))
+            Store.speakerOnly = true
+            Bus.addLine("— Ovoz izi saqlandi. «Faqat mening ovozim» yoqildi —")
+            actions.speak(Say.enrollDone(lang))
+        } else {
+            Bus.addLine("— Ovoz izi saqlanmadi —")
+            actions.speak(Say.enrollStopped(lang))
+        }
+        enrollVecs.clear()
+        if (forceVosk && Store.engine == "google") {
+            forceVosk = false
+            main.postDelayed({ if (!stopped) startListeningFlow() }, 3000)
         }
     }
 
@@ -667,7 +778,7 @@ class VoiceService : Service(), RecognitionListener {
     // ---------- Javob yozish, tasdiq, SOS ----------
 
     private fun inSpecial() =
-        teaching || dictateCb != null || confirmCb != null || sosRunnable != null
+        teaching || enrolling || dictateCb != null || confirmCb != null || sosRunnable != null
 
     private fun clearSpecial() {
         main.removeCallbacks(specialTimer)
@@ -728,7 +839,7 @@ class VoiceService : Service(), RecognitionListener {
         actions.speak(Say.sosConfirm(lang, c.first))
     }
 
-    /** "Yordam!": 8 soniyada bekor qilinmasa: Telegram qo'ng'iroq, SMS, bot, so'ng 3 marta yangilanish. */
+    /** "Yordam!": ~8 soniyada bekor qilinmasa: Telegram qo'ng'iroq, SMS, bot, so'ng 3 marta yangilanish. */
     private fun startSos() {
         if (sosRunnable != null) return
         val contacts = Store.contacts()
@@ -744,7 +855,8 @@ class VoiceService : Service(), RecognitionListener {
             fireSos()
         }
         sosRunnable = r
-        main.postDelayed(r, 8000)
+        // Ogohlantirish ovozi mikrofonni to'xtatadi, shuning uchun bekor qilish oynasi unga qo'shimcha.
+        main.postDelayed(r, 11000)
     }
 
     private fun sosText(head: String, loc: android.location.Location?): String {
@@ -753,7 +865,7 @@ class VoiceService : Service(), RecognitionListener {
         sb.append(". ")
         if (loc != null) {
             sb.append("Joylashuv: ").append(Locator.link(loc))
-            if (loc.hasAccuracy()) sb.append(" (aniqlik ±").append(loc.accuracy.toInt()).append(" m)")
+            if (loc.hasAccuracy()) sb.append(" (taxminan ").append(loc.accuracy.toInt()).append(" m aniqlikda)")
         } else {
             sb.append("Joylashuvni aniqlab bo'lmadi.")
         }
