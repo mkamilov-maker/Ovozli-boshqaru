@@ -1,61 +1,182 @@
 package uz.maqsad.ovoz
 
+import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.ViewGroup
-import android.widget.FrameLayout
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Bosh ekran. Ikki ko'rinish:
- *  - oddiy: rangli, o'rtada katta mikrofon, pastda Yordam / Jurnal / Sozlamalar;
- *  - ko'r rejimi: qora fon, ulkan tugmalar, hamma narsa ovozda.
- * Eshitish va buyruqlar VoiceService (fon xizmati) ichida bo'ladi.
+ * Bosh ekran: tilni tanlash, ishga tushirish/to'xtatish va bir martalik ruxsatlarni sozlash.
+ * Eshitish va buyruqlarni bajarish VoiceService (fon xizmati) ichida bo'ladi.
  */
 class MainActivity : Activity() {
 
     private val langNames = mapOf("uz" to "O'zbekcha", "ru" to "Русский", "tr" to "Türkçe")
     private val langOrder = listOf("uz", "ru", "tr")
 
-    private var builtBlind = false
-    private var builtBig = false
+    private lateinit var langBtn: Button
+    private lateinit var mainBtn: Button
+    private lateinit var permBtn: Button
+    private lateinit var a11yBtn: Button
+    private lateinit var notifBtn: Button
+    private lateinit var overlayBtn: Button
+    private lateinit var batteryBtn: Button
+    private lateinit var engineBtn: Button
+    private lateinit var wakeBtn: Button
+    private lateinit var speakBtn: Button
+    private lateinit var teachBtn: Button
+    private lateinit var clearBtn: Button
+    private lateinit var autoReadBtn: Button
+    private lateinit var gainBtn: Button
+    private lateinit var rateBtn: Button
+    private lateinit var pitchBtn: Button
+    private lateinit var sosBtn: Button
+    private lateinit var voiceSetBtn: Button
+    private lateinit var statusText: TextView
+    private lateinit var logText: TextView
+    private lateinit var scroll: ScrollView
+
     private var pendingStart = false
-    private var autoStarted = false
 
-    private var micOuter: View? = null
-    private var micInner: TextView? = null
-    private var statusPill: TextView? = null
-    private var statusDetail: TextView? = null
-    private var lastText: TextView? = null
-    private var banner: TextView? = null
-    private var mainBtnBlind: TextView? = null
-    private var langChip: TextView? = null
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun dp(v: Int) = Ui.dp(this, v)
+    private fun mkButton(text: String, onClick: () -> Unit): Button = Button(this).apply {
+        this.text = text
+        setOnClickListener { onClick() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
-        build()
-        if (!Store.firstRunDone) askFirstRun()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(28), dp(16), dp(12))
+        }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        content.addView(TextView(this).apply {
+            text = "Ovozli boshqaruv"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+
+        langBtn = mkButton("") { cycleLang() }
+        content.addView(langBtn)
+
+        mainBtn = mkButton("") { onMainButton() }
+        mainBtn.textSize = 18f
+        content.addView(
+            mainBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)).apply { topMargin = dp(8) }
+        )
+
+        statusText = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        content.addView(statusText)
+
+        logText = TextView(this).apply {
+            textSize = 15f
+            setPadding(0, 0, 0, dp(4))
+        }
+        content.addView(logText)
+        content.addView(mkButton("Jurnalni ochish (eshitilganlar, xabarlar, xatolar)") {
+            startActivity(Intent(this@MainActivity, LogActivity::class.java))
+        })
+
+        engineBtn = mkButton("") {
+            Store.engine = if (Store.engine == "google") "vosk" else "google"
+            if (Bus.running) startVoice()
+            render()
+        }
+        wakeBtn = mkButton("") {
+            Store.wakeEnabled = !Store.wakeEnabled
+            if (Bus.running) startVoice()
+            render()
+        }
+        speakBtn = mkButton("") {
+            Store.speakReplies = !Store.speakReplies
+            render()
+        }
+        teachBtn = mkButton("") { startTeaching() }
+        clearBtn = mkButton("") {
+            Store.clearLearned()
+            render()
+        }
+        autoReadBtn = mkButton("") {
+            Store.autoRead = !Store.autoRead
+            render()
+        }
+        rateBtn = mkButton("") {
+            val r = listOf(0.8f, 0.9f, 1.0f, 1.1f, 1.2f)
+            val i = r.indexOfFirst { Math.abs(it - Store.ttsRate) < 0.03f }
+            Store.ttsRate = r[(i + 1) % r.size]
+            render()
+        }
+        pitchBtn = mkButton("") {
+            val p = listOf(0.9f, 1.0f, 1.1f)
+            val i = p.indexOfFirst { Math.abs(it - Store.ttsPitch) < 0.03f }
+            Store.ttsPitch = p[(i + 1) % p.size]
+            render()
+        }
+        gainBtn = mkButton("") {
+            Store.gain = if (Store.gain >= 4f) 1f else Store.gain + 1f
+            if (Bus.running) startVoice()
+            render()
+        }
+        sosBtn = mkButton("") {
+            startActivity(Intent(this, SosActivity::class.java))
+        }
+        voiceSetBtn = mkButton("Ovoz sozlamalari: chaqiruv so'zi (Oy/Klod), javob ovozi, faqat mening ovozim") {
+            startActivity(Intent(this, VoiceSettingsActivity::class.java))
+        }
+        for (b in listOf(engineBtn, gainBtn, wakeBtn, speakBtn, rateBtn, pitchBtn, autoReadBtn, voiceSetBtn, sosBtn, teachBtn, clearBtn)) content.addView(b)
+
+        content.addView(TextView(this).apply {
+            text = "Bir martalik sozlash (hammasi ✓ bo'lsa tayyor):"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+
+        permBtn = mkButton("") { requestPermissions(runtimePerms(), 1) }
+        a11yBtn = mkButton("") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        notifBtn = mkButton("") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        overlayBtn = mkButton("") {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        }
+        batteryBtn = mkButton("") { openBatterySettings() }
+        for (b in listOf(permBtn, a11yBtn, notifBtn, overlayBtn, batteryBtn)) content.addView(b)
+
+        content.addView(mkButton("Sozlama kulrang bo'lsa: «Cheklangan sozlamalar»ni yoqish") {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
+        })
+
+        scroll = ScrollView(this).apply { addView(content) }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
     }
 
     override fun onResume() {
         super.onResume()
-        if (builtBlind != Store.blindMode || builtBig != Store.bigText) build()
         Bus.onChange = { render() }
         render()
-        // Ko'r rejimida ilova ochilishi bilan o'zi eshitishni boshlaydi.
-        if (Store.blindMode && !Bus.running && !autoStarted && Perms.micOk(this)) {
-            autoStarted = true
-            Svc.start(this)
-        }
     }
 
     override fun onPause() {
@@ -63,204 +184,53 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    private fun askFirstRun() {
-        Store.firstRunDone = true
-        AlertDialog.Builder(this)
-            .setTitle("Ko'rishingiz qiyinmi?")
-            .setMessage(
-                "Ko'zi ko'rmaydiganlar rejimida ekran oddiy va qora bo'ladi, ilova o'zi gapiradi va hamma narsani ovozda boshqarasiz. " +
-                    "Keyin Sozlamalar → Ko'rinish bo'limida o'zgartirish mumkin."
+    // ---------- Ruxsatlar ----------
+
+    private fun runtimePerms(): Array<String> {
+        val l = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE
+        )
+        if (Build.VERSION.SDK_INT >= 26) l.add(Manifest.permission.ANSWER_PHONE_CALLS)
+        l.add(Manifest.permission.SEND_SMS)
+        l.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        l.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
+        return l.toTypedArray()
+    }
+
+    private fun permsOk() = runtimePerms().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun micOk() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun notifListenerOk(): Boolean {
+        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+        return s.contains(packageName)
+    }
+
+    private fun batteryOk(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun openBatterySettings() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
             )
-            .setPositiveButton("Ha, ko'r rejimi") { _, _ ->
-                Store.blindMode = true
-                build()
-                render()
-            }
-            .setNegativeButton("Yo'q, oddiy") { _, _ -> }
-            .setCancelable(false)
-            .show()
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
     }
 
-    // ---------- Ko'rinish ----------
-
-    private fun build() {
-        builtBlind = Store.blindMode
-        builtBig = Store.bigText
-        micOuter = null
-        micInner = null
-        statusPill = null
-        banner = null
-        mainBtnBlind = null
-        langChip = null
-        if (Store.blindMode) buildBlind() else buildNormal()
-    }
-
-    private fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
-
-    private fun buildNormal() {
-        val root = Ui.screen(this)
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Ui.BG)
-        }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(col)
-        root.addView(scroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        // Sarlavha
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(Ui.label(this, "Ovozli yordamchi", 22f, Ui.TEXT, true))
-        titles.addView(Ui.label(this, "Ovoz bilan telefonni boshqaring", 13f, Ui.MUTED))
-        head.addView(titles, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        langChip = Ui.label(this, "", 14f, Ui.TEXT, true).apply {
-            background = Ui.shape(Ui.CARD2, 20, this@MainActivity)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { cycleLang() }
-        }
-        head.addView(langChip)
-        col.addView(head)
-
-        // Sozlash tugallanmagan bo'lsa ogohlantirish
-        banner = Ui.label(this, "⚠ Sozlash tugallanmagan. Bosing va davom eting", 15f, Ui.BLACK, true).apply {
-            background = Ui.shape(Ui.ORANGE, 16, this@MainActivity)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            setOnClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
-            visibility = View.GONE
-        }
-        col.addView(banner, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-
-        // Mikrofon
-        val micBox = FrameLayout(this)
-        val outer = View(this)
-        micOuter = outer
-        micBox.addView(outer, FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER))
-        val inner = TextView(this).apply {
-            text = "🎤"
-            textSize = Ui.sp(70f)
-            gravity = Gravity.CENTER
-            setOnClickListener { onMainButton() }
-        }
-        micInner = inner
-        micBox.addView(inner, FrameLayout.LayoutParams(dp(190), dp(190), Gravity.CENTER))
-        col.addView(micBox, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(270)).apply { topMargin = dp(8) })
-
-        statusPill = Ui.label(this, "", 17f, Ui.TEXT, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-        }
-        col.addView(statusPill, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        statusDetail = Ui.label(this, "", 13f, Ui.MUTED).apply { gravity = Gravity.CENTER }
-        col.addView(statusDetail, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(6)
-        })
-
-        // Oxirgi gaplar
-        val card = Ui.card(this).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
-        }
-        lastText = Ui.label(this, "", 17f, Ui.TEXT)
-        card.addView(lastText)
-        col.addView(card)
-
-        // Pastki tugmalar
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(
-            Ui.button(this, "⚠\nYordam", Ui.RED, heightDp = 84) { sosTapped() },
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) }
-        )
-        row.addView(
-            Ui.button(this, "🕘\nJurnal", Ui.BLUE, heightDp = 84) {
-                startActivity(Intent(this, LogActivity::class.java))
-            },
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(3); rightMargin = dp(3) }
-        )
-        row.addView(
-            Ui.button(this, "⚙\nSozlamalar", 0xFF16A34A.toInt(), heightDp = 84) {
-                startActivity(Intent(this, SettingsActivity::class.java))
-            },
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) }
-        )
-        col.addView(row, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-
-        setContentView(root)
-    }
-
-    private fun buildBlind() {
-        val root = Ui.screen(this, true)
-        root.addView(Ui.label(this, "Ovozli yordamchi", 22f, Ui.YELLOW, true))
-
-        val big = Ui.label(this, "", 34f, Ui.BLACK, true).apply {
-            gravity = Gravity.CENTER
-            background = Ui.shape(Ui.YELLOW, 28, this@MainActivity)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            setOnClickListener { onMainButton() }
-        }
-        mainBtnBlind = big
-        root.addView(big, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12); bottomMargin = dp(12) })
-
-        statusDetail = Ui.label(this, "", 20f, Ui.TEXT).apply { gravity = Gravity.CENTER }
-        root.addView(statusDetail, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(12)
-        })
-
-        root.addView(
-            Ui.button(this, "YORDAM (SOS)", Ui.RED, Ui.TEXT, 110) { sosTapped() },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-        )
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(
-            Ui.button(this, "Jurnal", Ui.CARD2, Ui.TEXT, 72) { startActivity(Intent(this, LogActivity::class.java)) },
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(5) }
-        )
-        row.addView(
-            Ui.button(this, "Sozlamalar", Ui.CARD2, Ui.TEXT, 72) {
-                startActivity(Intent(this, SettingsActivity::class.java))
-            },
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(5) }
-        )
-        root.addView(row)
-        setContentView(root)
-    }
-
-    private fun render() {
-        val running = Bus.running
-        val st = Bus.status
-        val loading = st.startsWith("Model") || st.startsWith("Ovoz izi")
-        val color = when {
-            !running -> Ui.GRAY
-            loading -> Ui.ORANGE
-            else -> Ui.GREEN
-        }
-        val stateWord = when {
-            !running -> "○ O'chiq"
-            loading -> "◌ Tayyorlanmoqda"
-            else -> "● Eshityapti"
-        }
-        langChip?.text = (Bus.lang).uppercase() + " ▾"
-        langChip?.contentDescription = "Til: ${langNames[Bus.lang]}. O'zgartirish uchun bosing"
-
-        micOuter?.background = Ui.shape((color and 0x00FFFFFF) or 0x33000000, 0, this, true)
-        micInner?.background = Ui.shape(color, 0, this, true)
-        micInner?.contentDescription =
-            if (running) "Eshitishni to'xtatish. Hozir eshityapti" else "Eshitishni boshlash. Hozir o'chiq"
-        statusPill?.text = stateWord
-        statusPill?.background = Ui.shape((color and 0x00FFFFFF) or 0x55000000, 20, this)
-        statusDetail?.text = st
-
-        val last = Bus.lines.takeLast(3)
-        lastText?.text = if (last.isEmpty()) "Salom! Mikrofonni bosing va buyruq bering." else last.joinToString("\n")
-
-        mainBtnBlind?.text = if (running) "ESHITISHNI\nTO'XTATISH" else "ESHITISHNI\nBOSHLASH"
-        mainBtnBlind?.contentDescription =
-            if (running) "Eshitishni to'xtatish tugmasi. Hozir eshityapti" else "Eshitishni boshlash tugmasi. Hozir o'chiq"
-
-        banner?.visibility = if (Perms.allOk(this)) View.GONE else View.VISIBLE
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (pendingStart && micOk()) startVoice()
+        pendingStart = false
+        render()
     }
 
     // ---------- Boshqaruv ----------
@@ -268,37 +238,73 @@ class MainActivity : Activity() {
     private fun cycleLang() {
         val next = langOrder[(langOrder.indexOf(Bus.lang) + 1) % langOrder.size]
         Bus.lang = next
-        Svc.restartIfRunning(this)
+        if (Bus.running) startVoice()
         render()
     }
 
     private fun onMainButton() {
         if (Bus.running) {
-            Svc.stop(this)
+            startService(Intent(this, VoiceService::class.java).setAction(VoiceService.ACTION_STOP))
             return
         }
-        if (!Perms.micOk(this)) {
+        if (!micOk()) {
             pendingStart = true
-            requestPermissions(Perms.runtime(), 1)
+            requestPermissions(runtimePerms(), 1)
             return
         }
-        Svc.start(this)
+        startVoice()
     }
 
-    private fun sosTapped() {
-        if (!Perms.micOk(this)) {
-            requestPermissions(Perms.runtime(), 1)
+    private fun startVoice() {
+        val i = Intent(this, VoiceService::class.java)
+            .setAction(VoiceService.ACTION_START)
+            .putExtra(VoiceService.EXTRA_LANG, Bus.lang)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (e: Exception) {
+            Bus.updateStatus("Boshlab bo'lmadi: ${e.message}")
+        }
+    }
+
+    private fun startTeaching() {
+        if (!micOk()) {
+            requestPermissions(runtimePerms(), 1)
             return
         }
-        Svc.start(this, VoiceService.ACTION_SOS)
+        val i = Intent(this, VoiceService::class.java)
+            .setAction(VoiceService.ACTION_TEACH)
+            .putExtra(VoiceService.EXTRA_LANG, Bus.lang)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (e: Exception) {
+            Bus.updateStatus("Boshlab bo'lmadi: ${e.message}")
+        }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (pendingStart && Perms.micOk(this)) Svc.start(this)
-        pendingStart = false
-        render()
+    private fun mark(ok: Boolean) = if (ok) "✓ " else "✗ "
+
+    private fun render() {
+        langBtn.text = "Til: ${langNames[Bus.lang]}  (almashtirish)"
+        mainBtn.text = if (Bus.running) "To'xtatish" else "Ishga tushirish"
+        rateBtn.text = "Ovoz tezligi: ${"%.1f".format(Store.ttsRate)}x (bosib o'zgartiring)"
+        pitchBtn.text = "Ovoz toni: ${"%.1f".format(Store.ttsPitch)} (bosib o'zgartiring)"
+        gainBtn.text = "Mikrofon kuchaytirish (Vosk): ${Store.gain.toInt()}x  (past ovoz bo'lsa oshiring)"
+        autoReadBtn.text = "Kelgan xabarlarni o'zi o'qib bersin: " + if (Store.autoRead) "HA" else "yo'q"
+        sosBtn.text = "Favqulodda yordam sozlamalari: ${Store.contacts().size} kontakt, " +
+            "${Store.botChats().size} Telegram"
+        engineBtn.text = "Eshitish dvigateli: " +
+            if (Store.engine == "google") "GOOGLE (internet, aniqroq)" else "VOSK (internetsiz)"
+        wakeBtn.text = "Chaqiruv («${Store.wakeWord}») rejimi: " + if (Store.wakeEnabled) "YOQILGAN (avval «${Store.wakeWord}» deng)" else "o'chirilgan (hamma gap buyruq)"
+        speakBtn.text = "Javoblarni ovozda aytish: " + if (Store.speakReplies) "HA" else "yo'q (faqat signal)"
+        teachBtn.text = "O'rgatish: «${Store.wakeWord}» va buyruqlarni o'z talaffuzimga"
+        clearBtn.text = "O'rgatilganlarni tozalash (${Store.learnedCount()} ta)"
+        permBtn.text = mark(permsOk()) + "1. Ruxsatlar: mikrofon, kontakt, qo'ng'iroq, SMS, joylashuv"
+        a11yBtn.text = mark(VoiceAccessibilityService.instance != null) +
+            "2. Maxsus imkoniyatlar (yopish, reels, qulf)"
+        notifBtn.text = mark(notifListenerOk()) + "3. Bildirishnomalarga kirish (musiqa nomi)"
+        overlayBtn.text = mark(Settings.canDrawOverlays(this)) + "4. Boshqa ilovalar ustida (fonda ochish)"
+        batteryBtn.text = mark(batteryOk()) + "5. Batareya cheklovisiz ishlash"
+        statusText.text = Bus.status
+        logText.text = Bus.lines.takeLast(3).joinToString("\n")
     }
 }

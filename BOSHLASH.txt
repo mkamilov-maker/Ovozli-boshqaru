@@ -1,18 +1,20 @@
-OVOZLI BOSHQARUV 2.0
+OVOZLI BOSHQARUV 1.8
 
 Yangilash: eskisini o'chirish shart emas, ustiga o'rnatsa bo'ladi.
-1) GitHub'ga: zip ichidagi "app" papkasini yuklang (eskisini almashtiring), Actions'da yashil bo'lishini kuting, APK'ni yuklab o'rnating.
-2) Birinchi ochilganda "Ko'rishingiz qiyinmi?" deb so'raydi: Ha = ko'r rejimi, Yo'q = oddiy.
-3) Muhim: "Maxsus imkoniyatlar" ruxsati yangilandi (ekranni o'qish uchun). O'rnatgandan keyin Sozlamalar -> Bir martalik sozlash -> 2-qadamda
-   xizmatni bir marta o'chirib-yoqing (yoki ✓ bo'lmasa yoqing).
 
-YANGI (2.0)
-- Yangi rangli bosh ekran: katta mikrofon, pastda Yordam / Jurnal / Sozlamalar.
-- Sozlamalar kartalarga bo'lindi, kalitlar bilan. Bir martalik sozlash alohida ekranda (✓/✗).
-- Ko'zi ko'rmaydiganlar rejimi: qora fon, ulkan tugmalar, TalkBack nomlari, ilova ochilishi bilan o'zi eshita boshlaydi, har bir javobni aytadi.
-- Katta yozuv rejimi.
-- Yangi ovoz buyruqlari: "takrorla", "sekinroq gapir", "tezroq gapir", "chaqiruv rejimini yoq/o'chir",
-  "ekranda nima bor" (ekranni o'qib beradi), "<nom> tugmasini bos", "qayerdaman" (manzilni aytadi).
-- Bosh ekrandagi "Yordam" tugmasi ham SOS'ni boshlaydi (8 soniya ichida "yo'q" desangiz bekor bo'ladi).
-- 1.8: Klod chaqiruv so'zi, ovoz tanlash, jurnaldan o'rgatish, faqat mening ovozim.
-- 1.7: favqulodda yordam (kontaktlar + Telegram bot + joylashuv).
+1) GitHub'ga: zip ichidagi "app" papkasini yuklang (eskisini almashtiring), Actions'da yashil bo'lishini kuting, APK'ni yuklab o'rnating.
+2) Ilovada "Ishga tushirish" ni bosing va gapiring.
+
+YANGI (1.8)
+- "Ovoz sozlamalari" tugmasi:
+  * Chaqiruv so'zi: Oy yoki Klod (Claude). Almashtirgach "O'rgatish" ni bosing.
+  * Javob ovozi: telefondagi ovozlardan tanlang (bosganda eshitiladi).
+  * "Faqat mening ovozim": 6 ta uzun gap aytib ovoz izini o'rgating. Birinchi marta ~15 MB model yuklanadi. Faqat VOSK rejimida ishlaydi.
+    "Yordam", "men xavfsizman", qo'ng'iroqni ko'tarish/rad etish har kimda ishlaydi.
+- Jurnal sahifasi: noto'g'ri tushunilgan qatorni (• yoki ·) bosing va nima demoqchi bo'lganingizni tanlang: ilova o'rganadi.
+- SOS (1.7 tuzatmalari): ogohlantirishdan keyin ~8 soniya "yo'q" deyish uchun vaqt; SMS matni soddalashtirildi.
+
+FAVQULODDA YORDAM (1.7)
+- "Favqulodda yordam sozlamalari": ism, bot tokeni (faqat shu yerga!), Telegram'da xabar oladiganlar ("Start" bosgan bo'lishi kerak), 10 tagacha kontakt.
+- Ovozda: "Yordam" -> "yo'q" demasangiz yuboriladi. "Men xavfsizman" -> to'xtaydi.
+- Avval o'z raqamlaringizda sinang!

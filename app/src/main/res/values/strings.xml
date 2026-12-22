@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_description">Ovozli boshqaruv: ovoz buyrug\'i bilan Bosh ekranga qaytish, ilovani yopish, ekranni qulflash va reels\'ni surish uchun kerak. «Ekranda nima bor?» buyrug\'i va tugmani nomi bo\'yicha bosish uchun ekrandagi matnni o\'qiydi. Hech qayerga yubormaydi, hammasi telefonda qoladi.</string>
+    <string name="a11y_description">Ovozli boshqaruv: ovoz buyrug\'i bilan Bosh ekranga qaytish, ilovani yopish, ekranni qulflash va reels\'ni surish uchun kerak. Ekrandagi matnlarni o\'qimaydi.</string>
 </resources>

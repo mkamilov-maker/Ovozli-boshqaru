@@ -31,8 +31,7 @@ object Resolver {
             "besh olti yetti sakkiz to'qqiz toqqiz on yigirma o'ttiz ottiz qirq ellik oltmish " +
             "pauza ortga qayt oxirgi ilovalar bildirishnomalar bildirishnomani ko'rsat " +
             "tezkor sozlamalar skrinshot rasmi budilnik ertalab kechqurun yarim oy " +
-            "xavfsizman xavfsiz men takrorla sekinroq tezroq gapir chaqiruv rejimini yoqing " +
-            "ekranda nima bor ekranni o'qi qayerdaman bos tugmasini"
+            "xavfsizman xavfsiz men"
         ).split(" ")
 
     private val grammarRu = (
@@ -69,7 +68,6 @@ object Resolver {
             c == Cmd.Lock || c == Cmd.CloseAll || c == Cmd.Teach || c == Cmd.Help ||
             c == Cmd.Time || c == Cmd.Battery || c == Cmd.Answer || c == Cmd.Reject ||
             c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos || c == Cmd.Safe ||
-            c == Cmd.Repeat || c == Cmd.Slower || c == Cmd.Faster || c == Cmd.ReadScreen || c == Cmd.Where ||
             c == Cmd.Back || c == Cmd.Recents || c == Cmd.Notifs || c == Cmd.QuickSettings ||
             c == Cmd.Screenshot
 
