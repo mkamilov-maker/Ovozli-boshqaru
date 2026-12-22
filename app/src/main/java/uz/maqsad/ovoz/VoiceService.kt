@@ -36,6 +36,7 @@ class VoiceService : Service(), RecognitionListener {
         const val ACTION_STOP = "uz.maqsad.ovoz.STOP"
         const val ACTION_TEACH = "uz.maqsad.ovoz.TEACH"
         const val ACTION_ENROLL = "uz.maqsad.ovoz.ENROLL"
+        const val ACTION_SOS = "uz.maqsad.ovoz.SOS"
         const val EXTRA_LANG = "lang"
         private const val CHANNEL_ID = "voice"
         private const val NOTIF_ID = 1
@@ -85,6 +86,7 @@ class VoiceService : Service(), RecognitionListener {
     // Ovoz izini o'rgatish
     private var enrolling = false
     private var pendingEnroll = false
+    private var pendingSos = false
     private val enrollVecs = ArrayList<FloatArray>()
     private val enrollTimeout = Runnable { if (enrolling) finishEnroll(false) }
 
@@ -145,6 +147,7 @@ class VoiceService : Service(), RecognitionListener {
         stopped = false
         forceVosk = false
         if (intent?.action == ACTION_TEACH) pendingTeach = true
+        if (intent?.action == ACTION_SOS) pendingSos = true
         if (intent?.action == ACTION_ENROLL) {
             pendingEnroll = true
             forceVosk = true // ovoz izi faqat Vosk bilan olinadi
@@ -279,16 +282,26 @@ class VoiceService : Service(), RecognitionListener {
             Bus.updateStatus(
                 if (Store.wakeEnabled) "Eshityapman... avval «${Store.wakeWord}» deng" else "Eshityapman... gapiring"
             )
-            if (pendingEnroll) {
-                pendingEnroll = false
-                startEnroll()
-            } else if (pendingTeach) {
-                pendingTeach = false
-                startTeach()
-            }
+            afterStart()
         } catch (e: Exception) {
             Bus.updateStatus("Eshitishni boshlab bo'lmadi: ${e.message}")
             stopAll()
+        }
+    }
+
+    /** Eshitish boshlangach: kutilayotgan ishlar va (ko'r rejimida) tayyorligini aytish. */
+    private fun afterStart() {
+        if (pendingEnroll) {
+            pendingEnroll = false
+            startEnroll()
+        } else if (pendingTeach) {
+            pendingTeach = false
+            startTeach()
+        } else if (pendingSos) {
+            pendingSos = false
+            startSos()
+        } else if (Store.blindMode) {
+            actions.speak(Say.ready(lang))
         }
     }
 
@@ -307,9 +320,9 @@ class VoiceService : Service(), RecognitionListener {
             r.setRecognitionListener(googleListener)
             gRec = r
             Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «${Store.wakeWord}» deng" else "gapiring")
-            if (pendingTeach) {
-                pendingTeach = false
-                startTeach()
+            if (pendingTeach || pendingSos || Store.blindMode) {
+                afterStart()
+                main.postDelayed(gListen, 300)
             } else {
                 main.postDelayed(gListen, 300)
             }
@@ -670,7 +683,7 @@ class VoiceService : Service(), RecognitionListener {
 
     /** "Eshitaman" deb, keyingi gapni buyruq sifatida kutadi. */
     private fun armWindow() {
-        if (Store.speakReplies) {
+        if (speakOn()) {
             armPending = true
             val started = actions.speak(Say.ack(lang))
             if (!started) {
@@ -714,9 +727,15 @@ class VoiceService : Service(), RecognitionListener {
         val cmd = CommandParser.parse(canon)
         if (cmd == Cmd.Unknown || conf < Store.minConf) {
             Bus.addLine("    → tanilmadi")
-            if (!Store.wakeEnabled) return
+            if (!Store.wakeEnabled) {
+                // Ko'r rejimida: aniq gap tushunilmasa, aytamiz (shovqinda esa jim turamiz).
+                if (Store.blindMode && conf >= 0.5 && CommandParser.tokens(text).size >= 2) {
+                    actions.speak(Say.again(lang))
+                }
+                return
+            }
             run {
-                if (Store.speakReplies) {
+                if (speakOn()) {
                     armPending = true
                     if (!actions.speak(Say.again(lang))) {
                         armPending = false
@@ -740,6 +759,11 @@ class VoiceService : Service(), RecognitionListener {
                 actions.speak(Say.help(lang))
                 return
             }
+            is Cmd.Compose -> {
+                Bus.addLine("    → yangi xabar: ${cmd.name} (${cmd.chan})")
+                startCompose(cmd)
+                return
+            }
             Cmd.Reply -> {
                 Bus.addLine("    → javob yozish")
                 startReply()
@@ -748,6 +772,11 @@ class VoiceService : Service(), RecognitionListener {
             Cmd.Sos -> {
                 Bus.addLine("    → SOS")
                 startSos()
+                return
+            }
+            Cmd.Where -> {
+                Bus.addLine("    → qayerdaman")
+                whereAmI()
                 return
             }
             Cmd.Safe -> {
@@ -765,7 +794,7 @@ class VoiceService : Service(), RecognitionListener {
         actions.spokeThisTurn = false
         val r = actions.run(cmd)
         Bus.addLine("    → $r")
-        if (Store.speakReplies && !actions.spokeThisTurn) actions.speak(Say.reply(lang, r))
+        if (speakOn() && !actions.spokeThisTurn) actions.speak(Say.reply(lang, r))
         val repeatable = cmd == Cmd.VolUp || cmd == Cmd.VolDown || cmd == Cmd.Next ||
             cmd == Cmd.Prev || cmd == Cmd.SwipeNext || cmd == Cmd.SwipePrev
         if (repeatable && Store.wakeEnabled) {
@@ -776,6 +805,8 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     // ---------- Javob yozish, tasdiq, SOS ----------
+
+    private fun speakOn() = Store.speakReplies || Store.blindMode
 
     private fun inSpecial() =
         teaching || enrolling || dictateCb != null || confirmCb != null || sosRunnable != null
@@ -805,6 +836,34 @@ class VoiceService : Service(), RecognitionListener {
                     val ok = NotifService.sendReply(this, m, txt)
                     Bus.addLine("    → javob: $txt " + if (ok) "(yuborildi)" else "(yuborilmadi)")
                     actions.speak(if (ok) Say.sent(lang) else Say.fail(lang))
+                } else {
+                    actions.speak(Say.cancelled(lang))
+                }
+            }
+            armSpecialTimer(15000)
+            actions.speak(Say.confirmSend(lang, txt))
+        }
+        armSpecialTimer(25000)
+    }
+
+    /** Yangi xabar: kontaktni topadi, matnni diktovka qiladi, tasdiqlatadi va yuboradi. */
+    private fun startCompose(c: Cmd.Compose) {
+        val hit = actions.findContact(c.name)
+        if (hit == null) {
+            actions.speak(Say.contactNotFound(lang, c.name))
+            return
+        }
+        val (cname, cnum) = hit
+        actions.speak(Say.composePrompt(lang, cname))
+        dictateCb = { txt ->
+            confirmCb = { yes ->
+                if (yes) {
+                    actions.composeSend(c.chan, cnum, txt) { ok, msg ->
+                        main.post {
+                            Bus.addLine("    → $msg")
+                            actions.speak(if (ok) Say.sent(lang) else msg)
+                        }
+                    }
                 } else {
                     actions.speak(Say.cancelled(lang))
                 }
@@ -898,6 +957,7 @@ class VoiceService : Service(), RecognitionListener {
             val r = actions.telegramCall(first.name, first.number)
             Bus.addLine("    → SOS qo'ng'iroq: $r")
         }
+        escalate(1, gen)
         Bus.addLine("    → SOS: joylashuv aniqlanmoqda...")
         Locator.current(this, 12000) { loc ->
             if (gen != sosGen) return@current
@@ -908,6 +968,27 @@ class VoiceService : Service(), RecognitionListener {
             botSend(loc, text)
             nextSosUpdate(1, gen)
         }
+    }
+
+    /**
+     * Birinchi kontakt javob bermasa, keyingisiga qo'ng'iroq: 60 soniyadan keyin ham odam gaplashayotgani sezilmasa
+     * (qo'ng'iroq tugagan yoki javob berilmagan), keyingi kontaktga oddiy telefon qo'ng'irog'i. Ko'pi bilan 3 ta.
+     */
+    private fun escalate(idx: Int, gen: Int) {
+        val contacts = Store.contacts()
+        if (idx >= contacts.size || idx > 2) return
+        main.postDelayed({
+            if (gen != sosGen) return@postDelayed
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                Bus.addLine("    → SOS: qo'ng'iroq davom etyapti, keyingi kontaktga o'tilmadi")
+                return@postDelayed
+            }
+            val c = contacts[idx]
+            val ok = actions.dialNumber(c.number)
+            Bus.addLine("    → SOS: ${c.name} ga qo'ng'iroq " + if (ok) "boshlandi" else "boshlanmadi")
+            escalate(idx + 1, gen)
+        }, 60000)
     }
 
     /** 5 daqiqada bir marta, jami 3 marta yangi joylashuv (faqat botga). */
@@ -944,6 +1025,34 @@ class VoiceService : Service(), RecognitionListener {
         }
         Bus.addLine("    → xavfsiz: SMS $ok/${contacts.size}")
         actions.speak(Say.safeDone(lang))
+    }
+
+    /** "Qayerdaman?": joylashuvni aniqlab, manzilni aytadi (manzil uchun internet kerak). */
+    private fun whereAmI() {
+        actions.speak("Aniqlayman")
+        Locator.current(this, 12000) { loc ->
+            if (loc == null) {
+                actions.speak("Joylashuvni aniqlab bo'lmadi. Joylashuv yoqilganini tekshiring")
+                return@current
+            }
+            Thread {
+                val addr: String? = try {
+                    val g = android.location.Geocoder(this, java.util.Locale.ENGLISH)
+                    @Suppress("DEPRECATION")
+                    val a = g.getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
+                    if (a == null) null else listOfNotNull(a.thoroughfare, a.subThoroughfare, a.subLocality, a.locality)
+                        .joinToString(", ")
+                } catch (e: Exception) {
+                    null
+                }
+                main.post {
+                    val text = if (!addr.isNullOrBlank()) "Siz taxminan shu yerdasiz: $addr"
+                    else "Manzilni aytib bo'lmadi (internet kerak). Havola jurnalda"
+                    Bus.addLine("    → $text ${Locator.link(loc)}")
+                    actions.speak(text)
+                }
+            }.start()
+        }
     }
 
     private fun cancelSos() {

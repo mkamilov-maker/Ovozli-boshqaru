@@ -118,13 +118,132 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 Cmd.Answer -> answerCall()
                 Cmd.Reject -> rejectCall()
                 Cmd.ReadMsg -> readMessages()
-                Cmd.Reply, Cmd.Sos, Cmd.Safe, is Cmd.SetSos -> "—"
+                Cmd.Reply, Cmd.Sos, Cmd.Safe, Cmd.Where, is Cmd.SetSos, is Cmd.Compose -> "—"
+                Cmd.Repeat -> repeatLast()
+                Cmd.Slower -> setRate(-0.1f)
+                Cmd.Faster -> setRate(0.1f)
+                Cmd.WakeOn -> setWake(true)
+                Cmd.WakeOff -> setWake(false)
+                Cmd.ReadScreen -> readScreen()
+                is Cmd.ClickText -> clickLabel(c.label)
+                is Cmd.Scroll -> {
+                    val svc = VoiceAccessibilityService.instance
+                    if (svc == null) A11Y_MSG
+                    else if (svc.scroll(c.down)) (if (c.down) "Pastga surildi" else "Tepaga surildi")
+                    else "Aylantiradigan joy topilmadi"
+                }
                 Cmd.Teach, Cmd.Help -> "—"
                 Cmd.Unknown -> "Buyruq tanilmadi"
             }
         } catch (e: Exception) {
             "Xato: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    // ---------- Yangi xabar yuborish ----------
+
+    /** Telegram/WhatsApp uchun xalqaro raqam (faqat raqamlar). */
+    private fun intl(number: String): String {
+        val s = number.trim()
+        val d = s.filter { it.isDigit() }
+        if (s.startsWith("+")) return d
+        if (d.length == 9) return "998$d"
+        return d
+    }
+
+    private fun openIn(uri: Uri, pkgs: List<String>): Boolean {
+        for (p in pkgs) {
+            if (launch(Intent(Intent.ACTION_VIEW, uri).setPackage(p))) return true
+        }
+        return false
+    }
+
+    /** Matnni tanlangan kanal orqali yuboradi. Natija onDone(muvaffaqiyat, xabar) orqali keladi. */
+    fun composeSend(chan: String, number: String, text: String, onDone: (Boolean, String) -> Unit) {
+        when (chan) {
+            "sms" -> {
+                val ok = sendSms(number, text)
+                onDone(ok, if (ok) "SMS yuborildi" else "SMS yuborib bo'lmadi (ruxsat yoki SIM kartani tekshiring)")
+            }
+            "whatsapp" -> {
+                val uri = Uri.parse("https://wa.me/${intl(number)}?text=" + Uri.encode(text))
+                if (!openIn(uri, listOf("com.whatsapp", "com.whatsapp.w4b"))) {
+                    onDone(false, "WhatsApp topilmadi")
+                    return
+                }
+                typeAndSend(text, true, onDone)
+            }
+            else -> {
+                val uri = Uri.parse("tg://resolve?phone=${intl(number)}")
+                if (!openIn(uri, listOf("org.telegram.messenger", "org.telegram.messenger.web"))) {
+                    onDone(false, "Telegram topilmadi")
+                    return
+                }
+                typeAndSend(text, false, onDone)
+            }
+        }
+    }
+
+    /** Ochilgan chatda matnni yozib, "yuborish" tugmasini bosadi (bir necha marta urinib). */
+    private fun typeAndSend(text: String, preFilled: Boolean, onDone: (Boolean, String) -> Unit) {
+        if (VoiceAccessibilityService.instance == null) {
+            onDone(false, A11Y_MSG)
+            return
+        }
+        var tries = 0
+        var typed = preFilled
+        val h = Handler(Looper.getMainLooper())
+        val r = object : Runnable {
+            override fun run() {
+                tries++
+                val svc = VoiceAccessibilityService.instance
+                if (svc != null) {
+                    if (!typed) typed = svc.setInputText(text)
+                    if (typed && svc.clickSend()) {
+                        onDone(true, "Yuborildi. Telefonda tekshirib ko'ring")
+                        return
+                    }
+                }
+                if (tries >= 14) onDone(false, "Chatda matnni yuborib bo'lmadi. Telefon qulfi ochiqmi, kontakt shu ilovada bormi?")
+                else h.postDelayed(this, 800)
+            }
+        }
+        h.postDelayed(r, 2500)
+    }
+
+    // ---------- Ovozli sozlamalar, ekranni o'qish (ko'zi ko'rmaydiganlar uchun) ----------
+
+    var lastSpoken: String = ""
+
+    private fun repeatLast(): String {
+        if (lastSpoken.isBlank()) return "Takrorlaydigan gap yo'q"
+        speak(lastSpoken)
+        return "Takrorladim"
+    }
+
+    private fun setRate(delta: Float): String {
+        Store.ttsRate = Math.round((Store.ttsRate + delta) * 10f) / 10f
+        val r = String.format(Locale.US, "%.1f", Store.ttsRate)
+        speak(if (delta < 0) "Sekinroq gapiraman" else "Tezroq gapiraman")
+        return "Gapirish tezligi: $r"
+    }
+
+    private fun setWake(on: Boolean): String {
+        Store.wakeEnabled = on
+        return if (on) "Chaqiruv rejimi yoqildi: avval ${Store.wakeWord} deng" else "Chaqiruv rejimi o'chirildi"
+    }
+
+    private fun readScreen(): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        val t = svc.readScreen()
+        if (t.isBlank()) return "Ekranda o'qiydigan matn topilmadi"
+        speak(t.take(700))
+        return "Ekran: " + t.take(150)
+    }
+
+    private fun clickLabel(label: String): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        return if (svc.clickText(label)) "Bosildi: $label" else "Ekranda «$label» topilmadi"
     }
 
     // ---------- Telefon boshqaruvi, budilnik ----------
@@ -681,6 +800,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             Say.toTurkishReading(text)
         } else text
         spokeThisTurn = true
+        lastSpoken = text
         return t.speak(reading, TextToSpeech.QUEUE_FLUSH, null, "u1") == TextToSpeech.SUCCESS
     }
 }

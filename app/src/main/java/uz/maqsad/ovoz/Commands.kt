@@ -36,6 +36,17 @@ sealed class Cmd {
     object Reply : Cmd()
     object Sos : Cmd()
     object Safe : Cmd()
+    object Repeat : Cmd()
+    object Slower : Cmd()
+    object Faster : Cmd()
+    object WakeOn : Cmd()
+    object WakeOff : Cmd()
+    object ReadScreen : Cmd()
+    object Where : Cmd()
+    data class ClickText(val label: String) : Cmd()
+    data class Scroll(val down: Boolean) : Cmd()
+    /** Yangi xabar: kimga, qaysi kanal orqali ("sms", "telegram", "whatsapp"). */
+    data class Compose(val name: String, val chan: String) : Cmd()
     data class SetSos(val name: String) : Cmd()
     data class Search(val kind: String, val query: String) : Cmd()
     data class Timer(val seconds: Int) : Cmd()
@@ -305,6 +316,29 @@ object CommandParser {
         ) return Cmd.Help
         if (has(tk, "batareya", "zaryad", "батаре", "заряд", "sarj") || tk.contains("pil")) return Cmd.Battery
 
+        // 0a) Ovozli sozlamalar va ko'zi ko'rmaydiganlar uchun buyruqlar
+        if (has(tk, "takror", "повтор", "tekrar")) return Cmd.Repeat
+        if (has(tk, "sekin", "медленн", "yavas")) return Cmd.Slower
+        if (has(tk, "tezroq", "быстрее", "hizli") || (tk.contains("tez") && has(tk, "gapir"))) return Cmd.Faster
+        if (has(tk, "chaqiruv")) {
+            return if (has(tk, "ochir", "bekor", "toxtat")) Cmd.WakeOff else Cmd.WakeOn
+        }
+        if ((has(tk, "ekran") && has(tk, "nima", "oqi", "oqib", "что")) ||
+            (has(tk, "экран") && has(tk, "что", "прочит"))
+        ) return Cmd.ReadScreen
+        if (has(tk, "qayerdaman", "где") || (has(tk, "qayerda") && has(tk, "man", "manzil")) ||
+            has(tk, "manzilim")
+        ) return Cmd.Where
+        if (has(tk, "aylantir", "skroll", "varaqla", "прокрут")) {
+            val up = has(tk, "tepa", "yuqori", "oldin", "вверх")
+            return Cmd.Scroll(!up)
+        }
+        if (tk.any { it == "bos" || it == "bosing" || it == "нажми" }) {
+            val skipC = listOf("bos", "tugma", "tugmani", "tugmasini", "ni", "нажми", "кнопк")
+            val label = tk.filter { t -> t !in skipC && t !in fillers && !t.startsWith("tugma") }.joinToString(" ")
+            if (label.isNotBlank()) return Cmd.ClickText(label)
+        }
+
         // 0b) Favqulodda kontakt, SOS, xabarlar
         if (has(tk, "favqulodda", "экстрен", "acil")) {
             val skip = listOf(
@@ -318,9 +352,29 @@ object CommandParser {
         if (has(tk, "yordam", "помогит", "спасит", "imdat") || tk.contains("sos") || tk.contains("сос")) {
             return Cmd.Sos
         }
-        if (has(tk, "yoz", "напиш", "yaz") &&
-            has(tk, "javob", "ответ", "cevap", "xabar", "сообщ", "mesaj")
-        ) return Cmd.Reply
+        val writeVerb = has(tk, "yoz", "напиш", "yaz", "jonat", "yubor", "отправ")
+        val isReplyWord = has(tk, "javob", "ответ", "cevap")
+        if (writeVerb && (isReplyWord || has(tk, "xabar", "сообщ", "mesaj", "sms", "смс"))) {
+            // "Alisherga xabar yoz": ism bor bo'lsa yangi xabar, bo'lmasa oxirgi xabarga javob.
+            val skipPrefix = listOf(
+                "yoz", "напиш", "yaz", "jonat", "yubor", "отправ", "xabar", "сообщ", "mesaj", "sms", "смс",
+                "javob", "ответ", "cevap", "telegram", "телеграм", "whatsapp", "vatsap", "watsap", "ватсап",
+                "orqali", "kerak"
+            )
+            val skipExact = setOf("dan", "ber", "qil", "et", "ga", "ni", "men", "iltimos")
+            val name = tk.filter { t ->
+                skipPrefix.none { t.startsWith(it) } && t !in skipExact && t !in fillers
+            }.joinToString(" ")
+            if (name.isNotBlank() && !isReplyWord) {
+                val chan = when {
+                    has(tk, "telegram", "телеграм") -> "telegram"
+                    has(tk, "whatsapp", "vatsap", "watsap", "ватсап") -> "whatsapp"
+                    else -> "sms"
+                }
+                return Cmd.Compose(name, chan)
+            }
+            return Cmd.Reply
+        }
         if (has(tk, "xabar", "сообщен", "mesaj", "smslar") &&
             has(tk, "oqi", "прочит", "oku", "ayt", "eshit", "bormi", "kelgan", "yangi", "новые")
         ) return Cmd.ReadMsg

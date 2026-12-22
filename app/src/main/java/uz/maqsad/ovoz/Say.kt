@@ -43,7 +43,7 @@ object Say {
         lang,
         "${Store.wakeWord} deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
             "chiroqni yoq, telegramni och, onamga qo'ng'iroq qil, besh daqiqaga taymer qo'y, " +
-            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, yordam, men xavfsizman.",
+            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, Alisherga xabar yoz, telegramdan Alisherga xabar yoz, yordam, men xavfsizman, takrorla, sekinroq gapir, tezroq gapir, ekranda nima bor, qayerdaman, Alisherga xabar yoz, pastga aylantir.",
         "Скажите Джарвис, затем команду. Например: следующий, предыдущий, стоп, продолжай, громче, " +
             "включи фонарик, открой телеграм, позвони маме, таймер на пять минут, что играет, " +
             "который час, заряд, обучение.",
@@ -89,6 +89,12 @@ object Say {
         "Yordam chaqirilmoqda. Bekor qilish uchun yo'q deng",
         "Вызываю помощь. Для отмены скажите нет",
         "Yardım çağrılıyor. İptal için hayır deyin"
+    )
+    fun composePrompt(lang: String, who: String) = pick(
+        lang, "$who ga xabar. Nima deb yozay?", "Сообщение для $who. Что написать?", "$who için mesaj. Ne yazayım?"
+    )
+    fun ready(lang: String) = pick(
+        lang, "Tayyorman. Buyruq bering", "Готов. Говорите команду", "Hazırım. Komut verin"
     )
     fun enrollStart(lang: String) = pick(
         lang,

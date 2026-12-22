@@ -25,27 +25,22 @@ class SosActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-        }
-        setContentView(ScrollView(this).apply { addView(content) })
+        val root = Ui.screen(this, Store.blindMode)
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(
+            ScrollView(this).apply { addView(content) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+        setContentView(root)
         build()
     }
 
-    private fun tv(text: String, bold: Boolean = false, size: Float = 14f) = TextView(this).apply {
-        this.text = text
-        textSize = size
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, 12, 0, 4)
-    }
+    private fun tv(text: String, bold: Boolean = false, size: Float = 14f) =
+        Ui.label(this, text, size, if (bold) Ui.TEXT else Ui.MUTED, bold).apply {
+            setPadding(0, Ui.dp(this@SosActivity, 12), 0, Ui.dp(this@SosActivity, 4))
+        }
 
-    private fun btn(text: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = text
-        isAllCaps = false
-        setOnClickListener { onClick() }
-    }
+    private fun btn(text: String, onClick: () -> Unit) = Ui.button(this, text, Ui.CARD2, Ui.TEXT, 52, onClick)
 
     private fun build() {
         content.removeAllViews()
@@ -65,6 +60,8 @@ class SosActivity : Activity() {
             setText(Store.myName)
             hint = "Masalan: Maqsadbek"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            setTextColor(Ui.TEXT)
+            setHintTextColor(Ui.MUTED)
         }
         content.addView(nameEdit)
         content.addView(btn("Ismni saqlash") {
@@ -84,6 +81,8 @@ class SosActivity : Activity() {
         tokenEdit = EditText(this).apply {
             hint = "Bot tokeni"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Ui.TEXT)
+            setHintTextColor(Ui.MUTED)
         }
         content.addView(tokenEdit)
         content.addView(btn("Tokenni saqlash va tekshirish") { saveToken() })
@@ -146,10 +145,7 @@ class SosActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         r.addView(
-            TextView(this).apply {
-                this.text = text
-                textSize = 14f
-            },
+            Ui.label(this, text, 15f, Ui.TEXT),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         r.addView(btn("✕") { onRemove() })

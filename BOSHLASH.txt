@@ -1,20 +1,12 @@
-OVOZLI BOSHQARUV 1.8
+OVOZLI BOSHQARUV 2.1
 
-Yangilash: eskisini o'chirish shart emas, ustiga o'rnatsa bo'ladi.
+Yuklash: zip ichidagi "app" papkasini GitHub'ga yuklang (eskisini almashtiring), Actions'da yashil ✓ ni kuting, APK'ni eskisining ustiga o'rnating.
+1.7, 1.8, 2.0 dagi hamma narsa shu zip ichida.
 
-1) GitHub'ga: zip ichidagi "app" papkasini yuklang (eskisini almashtiring), Actions'da yashil bo'lishini kuting, APK'ni yuklab o'rnating.
-2) Ilovada "Ishga tushirish" ni bosing va gapiring.
-
-YANGI (1.8)
-- "Ovoz sozlamalari" tugmasi:
-  * Chaqiruv so'zi: Oy yoki Klod (Claude). Almashtirgach "O'rgatish" ni bosing.
-  * Javob ovozi: telefondagi ovozlardan tanlang (bosganda eshitiladi).
-  * "Faqat mening ovozim": 6 ta uzun gap aytib ovoz izini o'rgating. Birinchi marta ~15 MB model yuklanadi. Faqat VOSK rejimida ishlaydi.
-    "Yordam", "men xavfsizman", qo'ng'iroqni ko'tarish/rad etish har kimda ishlaydi.
-- Jurnal sahifasi: noto'g'ri tushunilgan qatorni (• yoki ·) bosing va nima demoqchi bo'lganingizni tanlang: ilova o'rganadi.
-- SOS (1.7 tuzatmalari): ogohlantirishdan keyin ~8 soniya "yo'q" deyish uchun vaqt; SMS matni soddalashtirildi.
-
-FAVQULODDA YORDAM (1.7)
-- "Favqulodda yordam sozlamalari": ism, bot tokeni (faqat shu yerga!), Telegram'da xabar oladiganlar ("Start" bosgan bo'lishi kerak), 10 tagacha kontakt.
-- Ovozda: "Yordam" -> "yo'q" demasangiz yuboriladi. "Men xavfsizman" -> to'xtaydi.
-- Avval o'z raqamlaringizda sinang!
+YANGI (2.1)
+- Yangi ilova belgisi (rasmi): to'q ko'k fonda yashil mikrofon.
+- Yangi xabar yozish: "Alisherga xabar yoz" (SMS), "Alisherga whatsappdan xabar yoz", "Alisherga telegramdan xabar yoz".
+  Ilova matnni diktovka qiladi, o'qib beradi, "ha" desangiz yuboradi. WhatsApp/Telegram uchun "Maxsus imkoniyatlar" yoqilgan bo'lishi kerak.
+- "pastga aylantir", "tepaga aylantir": ekranni suradi.
+- SOS: birinchi kontakt javob bermasa (60 soniya), keyingisiga oddiy qo'ng'iroq (3 tagacha). "Men xavfsizman" deyilsa to'xtaydi.
+- 2.0: ko'r rejimi, yangi ko'rinish, "ekranda nima bor", "qayerdaman", "takrorla", "sekinroq/tezroq gapir".
