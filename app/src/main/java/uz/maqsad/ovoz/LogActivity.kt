@@ -26,32 +26,22 @@ class LogActivity : Activity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(28), dp(16), dp(12))
-        }
+        val root = Ui.screen(this, Store.blindMode)
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val back = Button(this).apply {
-            text = "← Orqaga"
-            setOnClickListener { finish() }
-        }
-        val clear = Button(this).apply {
-            text = "Tozalash"
-            setOnClickListener {
-                Bus.lines.clear()
-                render()
-            }
+        val back = Ui.button(this, "← Orqaga", Ui.BLUE, Ui.TEXT, 52) { finish() }
+        val clear = Ui.button(this, "Tozalash", Ui.CARD2, Ui.TEXT, 52) {
+            Bus.lines.clear()
+            render()
         }
         row.addView(back, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(clear, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(row)
 
-        root.addView(TextView(this).apply {
-            text = "Noto'g'ri tushunilgan qatorni (• yoki ·) bosing va nima demoqchi bo'lganingizni tanlang: ilova o'rganadi."
-            textSize = 12f
-            setPadding(0, dp(6), 0, 0)
-        })
+        root.addView(
+            Ui.label(this, "Noto'g'ri tushunilgan qatorni (• yoki ·) bosing va nima demoqchi bo'lganingizni tanlang: ilova o'rganadi.", 12f, Ui.MUTED)
+                .apply { setPadding(0, dp(6), 0, 0) }
+        )
 
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll = ScrollView(this).apply { addView(box) }
@@ -73,16 +63,14 @@ class LogActivity : Activity() {
     private fun render() {
         box.removeAllViews()
         if (Bus.lines.isEmpty()) {
-            box.addView(TextView(this).apply { text = "Hozircha bo'sh."; textSize = 16f })
+            box.addView(Ui.label(this, "Hozircha bo'sh.", 16f, Ui.MUTED))
         }
         for (line in Bus.lines.takeLast(200)) {
             val tappable = line.startsWith("• ") || line.startsWith("· ")
-            box.addView(TextView(this).apply {
-                text = line
-                textSize = 16f
-                setPadding(0, dp(if (tappable) 8 else 2), 0, dp(if (tappable) 8 else 2))
+            box.addView(Ui.label(this, line, 16f, if (tappable) Ui.TEXT else Ui.MUTED).apply {
+                setPadding(0, dp(if (tappable) 10 else 2), 0, dp(if (tappable) 10 else 2))
                 if (tappable) {
-                    setBackgroundColor(0x14000000)
+                    setBackgroundColor(0x22FFFFFF)
                     setOnClickListener { teachDialog(line) }
                 }
             })

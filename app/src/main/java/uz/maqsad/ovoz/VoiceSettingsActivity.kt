@@ -29,11 +29,13 @@ class VoiceSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(28), dp(16), dp(16))
-        }
-        setContentView(ScrollView(this).apply { addView(content) })
+        val root = Ui.screen(this, Store.blindMode)
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(
+            ScrollView(this).apply { addView(content) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+        setContentView(root)
         tts = TextToSpeech(this) { st ->
             if (st == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -59,18 +61,12 @@ class VoiceSettingsActivity : Activity() {
 
     private fun rank(l: String) = when (l) { "uz" -> 0; "tr" -> 1; "az" -> 2; "kk" -> 3; "ru" -> 4; else -> 5 }
 
-    private fun tv(text: String, bold: Boolean = false, size: Float = 14f) = TextView(this).apply {
-        this.text = text
-        textSize = size
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(10), 0, dp(4))
-    }
+    private fun tv(text: String, bold: Boolean = false, size: Float = 14f) =
+        Ui.label(this, text, size, if (bold) Ui.TEXT else Ui.MUTED, bold).apply {
+            setPadding(0, dp(10), 0, dp(4))
+        }
 
-    private fun btn(text: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = text
-        isAllCaps = false
-        setOnClickListener { onClick() }
-    }
+    private fun btn(text: String, onClick: () -> Unit) = Ui.button(this, text, Ui.CARD2, Ui.TEXT, 52, onClick)
 
     private fun restartIfRunning() {
         if (!Bus.running) return

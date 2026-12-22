@@ -118,13 +118,55 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 Cmd.Answer -> answerCall()
                 Cmd.Reject -> rejectCall()
                 Cmd.ReadMsg -> readMessages()
-                Cmd.Reply, Cmd.Sos, Cmd.Safe, is Cmd.SetSos -> "—"
+                Cmd.Reply, Cmd.Sos, Cmd.Safe, Cmd.Where, is Cmd.SetSos -> "—"
+                Cmd.Repeat -> repeatLast()
+                Cmd.Slower -> setRate(-0.1f)
+                Cmd.Faster -> setRate(0.1f)
+                Cmd.WakeOn -> setWake(true)
+                Cmd.WakeOff -> setWake(false)
+                Cmd.ReadScreen -> readScreen()
+                is Cmd.ClickText -> clickLabel(c.label)
                 Cmd.Teach, Cmd.Help -> "—"
                 Cmd.Unknown -> "Buyruq tanilmadi"
             }
         } catch (e: Exception) {
             "Xato: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    // ---------- Ovozli sozlamalar, ekranni o'qish (ko'zi ko'rmaydiganlar uchun) ----------
+
+    var lastSpoken: String = ""
+
+    private fun repeatLast(): String {
+        if (lastSpoken.isBlank()) return "Takrorlaydigan gap yo'q"
+        speak(lastSpoken)
+        return "Takrorladim"
+    }
+
+    private fun setRate(delta: Float): String {
+        Store.ttsRate = Math.round((Store.ttsRate + delta) * 10f) / 10f
+        val r = String.format(Locale.US, "%.1f", Store.ttsRate)
+        speak(if (delta < 0) "Sekinroq gapiraman" else "Tezroq gapiraman")
+        return "Gapirish tezligi: $r"
+    }
+
+    private fun setWake(on: Boolean): String {
+        Store.wakeEnabled = on
+        return if (on) "Chaqiruv rejimi yoqildi: avval ${Store.wakeWord} deng" else "Chaqiruv rejimi o'chirildi"
+    }
+
+    private fun readScreen(): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        val t = svc.readScreen()
+        if (t.isBlank()) return "Ekranda o'qiydigan matn topilmadi"
+        speak(t.take(700))
+        return "Ekran: " + t.take(150)
+    }
+
+    private fun clickLabel(label: String): String {
+        val svc = VoiceAccessibilityService.instance ?: return A11Y_MSG
+        return if (svc.clickText(label)) "Bosildi: $label" else "Ekranda «$label» topilmadi"
     }
 
     // ---------- Telefon boshqaruvi, budilnik ----------
@@ -681,6 +723,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             Say.toTurkishReading(text)
         } else text
         spokeThisTurn = true
+        lastSpoken = text
         return t.speak(reading, TextToSpeech.QUEUE_FLUSH, null, "u1") == TextToSpeech.SUCCESS
     }
 }

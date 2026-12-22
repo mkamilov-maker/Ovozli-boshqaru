@@ -36,6 +36,14 @@ sealed class Cmd {
     object Reply : Cmd()
     object Sos : Cmd()
     object Safe : Cmd()
+    object Repeat : Cmd()
+    object Slower : Cmd()
+    object Faster : Cmd()
+    object WakeOn : Cmd()
+    object WakeOff : Cmd()
+    object ReadScreen : Cmd()
+    object Where : Cmd()
+    data class ClickText(val label: String) : Cmd()
     data class SetSos(val name: String) : Cmd()
     data class Search(val kind: String, val query: String) : Cmd()
     data class Timer(val seconds: Int) : Cmd()
@@ -304,6 +312,25 @@ object CommandParser {
             (tk.contains("ne") && has(tk, "yapabil"))
         ) return Cmd.Help
         if (has(tk, "batareya", "zaryad", "батаре", "заряд", "sarj") || tk.contains("pil")) return Cmd.Battery
+
+        // 0a) Ovozli sozlamalar va ko'zi ko'rmaydiganlar uchun buyruqlar
+        if (has(tk, "takror", "повтор", "tekrar")) return Cmd.Repeat
+        if (has(tk, "sekin", "медленн", "yavas")) return Cmd.Slower
+        if (has(tk, "tezroq", "быстрее", "hizli") || (tk.contains("tez") && has(tk, "gapir"))) return Cmd.Faster
+        if (has(tk, "chaqiruv")) {
+            return if (has(tk, "ochir", "bekor", "toxtat")) Cmd.WakeOff else Cmd.WakeOn
+        }
+        if ((has(tk, "ekran") && has(tk, "nima", "oqi", "oqib", "что")) ||
+            (has(tk, "экран") && has(tk, "что", "прочит"))
+        ) return Cmd.ReadScreen
+        if (has(tk, "qayerdaman", "где") || (has(tk, "qayerda") && has(tk, "man", "manzil")) ||
+            has(tk, "manzilim")
+        ) return Cmd.Where
+        if (tk.any { it == "bos" || it == "bosing" || it == "нажми" }) {
+            val skipC = listOf("bos", "tugma", "tugmani", "tugmasini", "ni", "нажми", "кнопк")
+            val label = tk.filter { t -> t !in skipC && t !in fillers && !t.startsWith("tugma") }.joinToString(" ")
+            if (label.isNotBlank()) return Cmd.ClickText(label)
+        }
 
         // 0b) Favqulodda kontakt, SOS, xabarlar
         if (has(tk, "favqulodda", "экстрен", "acil")) {

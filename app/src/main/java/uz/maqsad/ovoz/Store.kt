@@ -190,6 +190,21 @@ object Store {
         saveChats(botChats().filter { it.id != id })
     }
 
+    /** Ko'zi ko'rmaydiganlar rejimi: qora fon, ulkan tugmalar, hammasi ovozda. */
+    var blindMode: Boolean
+        get() = sp?.getBoolean("blind", false) ?: false
+        set(v) { sp?.edit()?.putBoolean("blind", v)?.apply() }
+
+    /** Katta yozuv. */
+    var bigText: Boolean
+        get() = sp?.getBoolean("big_text", false) ?: false
+        set(v) { sp?.edit()?.putBoolean("big_text", v)?.apply() }
+
+    /** Birinchi ochilishdagi savol berildimi. */
+    var firstRunDone: Boolean
+        get() = sp?.getBoolean("first_run", false) ?: false
+        set(v) { sp?.edit()?.putBoolean("first_run", v)?.apply() }
+
     /** Chaqiruv so'zi (ekranda va o'rgatishda ishlatiladi): "Oy" yoki "Klod" (Claude). */
     var wakeWord: String
         get() = sp?.getString("wake_word", "Oy") ?: "Oy"

@@ -6,13 +6,14 @@ import android.content.Intent
 import android.graphics.Path
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 /**
  * "Maxsus imkoniyatlar" xizmati. U orqali:
  *  - qaysi ilova ochiq ekanini bilamiz,
  *  - Bosh ekran / ekranni qulflash tugmalarini bosamiz,
  *  - ekranda barmoq bilan surish (Instagram reels, TikTok) qilamiz.
- * Ekrandagi matnlarni o'qimaydi (canRetrieveWindowContent = false).
+ * Ekrandagi matnni faqat "ekranda nima bor" buyrug'i bilan o'qiydi va hech qayerga yubormaydi.
  */
 class VoiceAccessibilityService : AccessibilityService() {
 
@@ -47,6 +48,53 @@ class VoiceAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         super.onDestroy()
+    }
+
+    /** Ekrandagi ko'rinadigan matnlarni (parollarsiz) tartib bilan qaytaradi. */
+    fun readScreen(): String {
+        val root = rootInActiveWindow ?: return ""
+        val out = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || out.size >= 60 || depth > 25) return
+            if (!n.isVisibleToUser) return
+            if (!n.isPassword) {
+                val t = (n.text ?: n.contentDescription)?.toString()?.trim()
+                if (!t.isNullOrBlank() && out.lastOrNull() != t) out.add(t)
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return out.joinToString(". ")
+    }
+
+    /** Nomi bo'yicha tugmani (yoki matnni) bosadi. */
+    fun clickText(q: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val want = Text.norm(q)
+        if (want.isEmpty()) return false
+        var best: AccessibilityNodeInfo? = null
+        var bestLen = Int.MAX_VALUE
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25) return
+            val t = (n.text ?: n.contentDescription)?.toString()
+            if (t != null && n.isVisibleToUser && !n.isPassword) {
+                val nt = Text.norm(t)
+                if (nt.contains(want) && nt.length < bestLen) {
+                    best = n
+                    bestLen = nt.length
+                }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        var c: AccessibilityNodeInfo? = best
+        var d = 0
+        while (c != null && d < 7) {
+            if (c.isClickable && c.isEnabled) return c.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            c = c.parent
+            d++
+        }
+        return false
     }
 
     fun home(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
