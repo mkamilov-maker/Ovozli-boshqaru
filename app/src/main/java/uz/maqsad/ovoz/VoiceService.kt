@@ -413,8 +413,10 @@ class VoiceService : Service(), RecognitionListener {
                         if (CommandParser.parse(Resolver.resolve(rest)) != Cmd.Unknown) { pick = k; break }
                     }
                 }
-                var conf = scores?.getOrNull(pick)?.toDouble() ?: 1.0
-                if (conf < 0) conf = 1.0
+                // Google bahosi ko'pincha past yoki bo'sh keladi: shu sabab bilan buyruqni tashlamaymiz.
+                val raw = scores?.getOrNull(pick)?.toDouble() ?: 1.0
+                Bus.addLine("  (Google bahosi: $raw)")
+                val conf = 1.0
                 if (list.size > 1 && !inSpecial()) {
                     Bus.addLine("  (variantlar: " + list.take(4).joinToString(" | ") + ")")
                 }
