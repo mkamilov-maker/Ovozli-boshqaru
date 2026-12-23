@@ -185,4 +185,65 @@ class VoiceAccessibilityService : AccessibilityService() {
             .build()
         return dispatchGesture(g, null, null)
     }
+
+    /** Ekranda shu matn (yoki tavsif) bormi? */
+    fun screenContains(key: String): Boolean {
+        val k = Text.norm(key)
+        if (k.isEmpty()) return false
+        return Text.norm(readScreen()).contains(k)
+    }
+
+    /**
+     * Berilgan nomlardan birinchi topilganini bosadi (ustuvorlik tartibida).
+     * exact = true: nomi aynan shu bo'lishi kerak; false: ichida bo'lsa ham bo'ladi.
+     */
+    fun clickAny(labels: List<String>, exact: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val nodes = ArrayList<Pair<String, AccessibilityNodeInfo>>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25 || nodes.size > 300) return
+            if (n.isVisibleToUser && !n.isPassword) {
+                val t = (n.contentDescription ?: n.text)?.toString()
+                if (!t.isNullOrBlank()) nodes.add(Text.norm(t) to n)
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        for (label in labels) {
+            val want = Text.norm(label)
+            if (want.isEmpty()) continue
+            val cands = nodes.filter { (t, _) -> if (exact) t == want else t.contains(want) }
+                .sortedBy { it.first.length }
+            for ((_, n) in cands) {
+                var c: AccessibilityNodeInfo? = n
+                var d = 0
+                while (c != null && d < 6) {
+                    if (c.isClickable && c.isEnabled) {
+                        if (c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                        break
+                    }
+                    c = c.parent
+                    d++
+                }
+            }
+        }
+        return false
+    }
+
+    /** Ekranning ko'rsatilgan joyiga (0..1 ulushda) bir marta bosadi. */
+    fun tap(xFrac: Float, yFrac: Float): Boolean {
+        val dm = resources.displayMetrics
+        val path = Path().apply { moveTo(dm.widthPixels * xFrac, dm.heightPixels * yFrac) }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 60))
+            .build()
+        return dispatchGesture(g, null, null)
+    }
+
+    /** Klaviaturadagi "qidirish/enter" tugmasini bosadi (Android 11+). */
+    fun imeEnter(): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val f = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
 }

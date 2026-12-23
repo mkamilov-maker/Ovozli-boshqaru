@@ -43,7 +43,8 @@ object Say {
         lang,
         "${Store.wakeWord} deng, keyin buyruq bering. Masalan: keyingi, oldingi, to'xta, davom et, ovozni oshir, " +
             "chiroqni yoq, telegramni och, onamga qo'ng'iroq qil, besh daqiqaga taymer qo'y, " +
-            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, Alisherga xabar yoz, telegramdan Alisherga xabar yoz, yordam, men xavfsizman, takrorla, sekinroq gapir, tezroq gapir, ekranda nima bor, qayerdaman, Alisherga xabar yoz, pastga aylantir.",
+            "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, Alisherga xabar yoz, telegramdan Alisherga xabar yoz, yordam, men xavfsizman, takrorla, sekinroq gapir, tezroq gapir, ekranda nima bor, qayerdaman, Alisherga xabar yoz, pastga aylantir. " +
+            "Yangi: dam olish to'qson soniya, o'n marta sanab ber, set qo'sh, eslatma yoz, yozuvlarni o'qi, ob-havo, namoz vaqtlari, dollar kursi, bugun nechanchi sana, o'n soniya oldinga, ovozni yarimga qo'y, jim rejim, wifi. Ilovani faqat nomini aytib ham ochsa bo'ladi. Qo'ng'iroq paytida: uz.",
         "Скажите Джарвис, затем команду. Например: следующий, предыдущий, стоп, продолжай, громче, " +
             "включи фонарик, открой телеграм, позвони маме, таймер на пять минут, что играет, " +
             "который час, заряд, обучение.",
@@ -63,6 +64,8 @@ object Say {
         s = s.replace("'", "")
         return s.replace('j', 'c').replace('x', 'h').replace('q', 'k')
     }
+
+    fun msgFrom(lang: String, who: String) = pick(lang, "$who yozdi", "$who пишет", "$who yazdı")
 
     fun noMsg(lang: String) = pick(lang, "Yangi xabar yo'q", "Новых сообщений нет", "Yeni mesaj yok")
     fun noReply(lang: String) = pick(

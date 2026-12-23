@@ -27,6 +27,9 @@ class NotifService : NotificationListenerService() {
     companion object {
         val recent = ArrayList<Msg>()
         var connected = false
+
+        @Volatile
+        var instance: NotifService? = null
         var onIncomingCall: ((String) -> Unit)? = null
         var onNewMessage: ((Msg) -> Unit)? = null
 
@@ -40,6 +43,41 @@ class NotifService : NotificationListenerService() {
             "com.google.android.apps.messaging", "com.samsung.android.messaging",
             "com.android.mms", "com.facebook.orca"
         )
+
+        /**
+         * Davom etayotgan/kiruvchi qo'ng'iroq bildirishnomasidagi tugmani bosadi
+         * (Telegram, WhatsApp va telefon uchun; ekran qulflangan bo'lsa ham ishlaydi).
+         */
+        fun fireCallAction(labels: List<String>): Boolean {
+            val inst = instance ?: return false
+            val list = try {
+                inst.activeNotifications
+            } catch (e: Exception) {
+                null
+            } ?: return false
+            val want = labels.map { Text.norm(it) }
+            for (sbn in list) {
+                val n = sbn.notification ?: continue
+                val callish = n.category == Notification.CATEGORY_CALL ||
+                    (sbn.packageName in MESSENGERS && (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+                if (!callish) continue
+                val acts = n.actions ?: continue
+                for (label in want) {
+                    for (a in acts) {
+                        val t = Text.norm(a.title?.toString() ?: "")
+                        if (t.isNotEmpty() && t.contains(label)) {
+                            try {
+                                a.actionIntent.send()
+                                return true
+                            } catch (e: PendingIntent.CanceledException) {
+                                // keyingisini sinaymiz
+                            }
+                        }
+                    }
+                }
+            }
+            return false
+        }
 
         /** Xabarga uning o'z bildirishnomasidagi «Javob» tugmasi orqali matn yuboradi. */
         fun sendReply(ctx: Context, m: Msg, text: String): Boolean {
@@ -60,11 +98,13 @@ class NotifService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connected = true
+        instance = this
         Bus.addLine("— Bildirishnoma kuzatuvchisi ulandi —")
     }
 
     override fun onListenerDisconnected() {
         connected = false
+        if (instance === this) instance = null
     }
 
     /** Xabar matnini turli joylardan qidiradi (Telegram/WhatsApp turlicha joylashtiradi). */

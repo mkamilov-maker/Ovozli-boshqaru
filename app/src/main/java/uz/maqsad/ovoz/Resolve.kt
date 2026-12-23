@@ -14,6 +14,7 @@ object Resolver {
         "chiroq", "chiroqni", "ochir", "yop", "qongiroq", "taymer", "musiqa", "musiqani",
         "pauza", "pastga", "tepaga", "qulfla", "ekran", "hammasini", "orgat", "buyruqlar",
         "batareya", "vaqt", "skrinshot", "bildirishnoma", "budilnik", "ortga", "qaysi", "kuylayapti", "chalinayapti", "telefon",
+        "oldinga", "eslatma", "namoz", "dollar", "valyuta", "sanab", "soniya", "daqiqa", "yozuvlarni", "bluetooth",
         // ruscha
         "следующий", "предыдущий", "назад", "продолжай", "громче", "тише", "фонарик",
         "закрой", "открой", "заблокируй", "экран", "домой", "музыка", "позвони",
@@ -32,7 +33,10 @@ object Resolver {
             "pauza ortga qayt oxirgi ilovalar bildirishnomalar bildirishnomani ko'rsat " +
             "tezkor sozlamalar skrinshot rasmi budilnik ertalab kechqurun yarim oy " +
             "xavfsizman xavfsiz men takrorla sekinroq tezroq gapir chaqiruv rejimini yoqing " +
-            "ekranda nima bor ekranni o'qi qayerdaman bos tugmasini"
+            "ekranda nima bor ekranni o'qi qayerdaman bos tugmasini " +
+            "uz uzing aloqani qo'ng'iroqni oldinga soniya orqaga boshidan dam olish sanab ber set " +
+            "eslatma yozuv yozuvlarni bugun sana ob-havo havo namoz vaqtlari dollar kurs yevro rubl " +
+            "foiz yarim oxirigacha rejim vibratsiya jim wifi bluetooth kir ishga tushir"
         ).split(" ")
 
     private val grammarRu = (
@@ -47,10 +51,15 @@ object Resolver {
             "reddet evet hayır hayir iptal aşağı yukarı asagi"
         ).split(" ")
 
+    /** Telefondagi ilovalar nomlari (ilovani nomini aytib ochish uchun). VoiceService to'ldiradi. */
+    @Volatile
+    var extraWords: Set<String> = emptySet()
+
     /** Vosk'ga beriladigan cheklangan so'zlar ro'yxati (JSON). */
     fun grammarJson(lang: String): String {
         val words = LinkedHashSet<String>()
         words.addAll(when (lang) { "ru" -> grammarRu; "tr" -> grammarTr; else -> grammarUz })
+        words.addAll(extraWords)
         for (w in Store.wakeSet()) words.add(w)
         // O'rgatilgan variantlar: model sizning talaffuzingizni qanday eshitgan bo'lsa, o'sha so'zlar.
         for (k in Store.aliases().keys) for (w in k.split(" ")) if (w.isNotBlank()) words.add(w)
@@ -71,7 +80,10 @@ object Resolver {
             c == Cmd.ReadMsg || c == Cmd.Reply || c == Cmd.Sos || c == Cmd.Safe ||
             c == Cmd.Repeat || c == Cmd.Slower || c == Cmd.Faster || c == Cmd.ReadScreen || c == Cmd.Where ||
             c == Cmd.Back || c == Cmd.Recents || c == Cmd.Notifs || c == Cmd.QuickSettings ||
-            c == Cmd.Screenshot
+            c == Cmd.Screenshot || c == Cmd.DateNow || c == Cmd.Weather || c == Cmd.Prayer ||
+            c is Cmd.Currency || c is Cmd.Seek || c is Cmd.VolSet || c == Cmd.NoteRead ||
+            c == Cmd.SetAdd || c == Cmd.SetAsk || c == Cmd.SetReset || c == Cmd.GymStop ||
+            c is Cmd.GymCount || c is Cmd.GymRest
 
     /** Parserga beriladigan, tuzatilgan matn. */
     fun resolve(text: String): String {

@@ -52,6 +52,10 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
+    @Volatile
+    private var lastId = ""
+    private var idCounter = 0
+
     init {
         tts = TextToSpeech(ctx) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -62,12 +66,12 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        main.post { onSpeaking?.invoke(false) }
+                        if (utteranceId == lastId) main.post { onSpeaking?.invoke(false) }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        main.post { onSpeaking?.invoke(false) }
+                        if (utteranceId == lastId) main.post { onSpeaking?.invoke(false) }
                     }
                 })
             }
@@ -92,7 +96,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 Cmd.Prev -> prev()
                 Cmd.SwipeNext -> swipe(true)
                 Cmd.SwipePrev -> swipe(false)
-                Cmd.Pause -> { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); "Pauza" }
+                Cmd.Pause -> if (gymCancel()) "To'xtatildi" else { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); "Pauza" }
                 Cmd.Play -> { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); "Davom" }
                 Cmd.VolUp -> { volume(AudioManager.ADJUST_RAISE); "Ovoz oshirildi" }
                 Cmd.VolDown -> { volume(AudioManager.ADJUST_LOWER); "Ovoz pasaytirildi" }
@@ -132,6 +136,24 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     else if (svc.scroll(c.down)) (if (c.down) "Pastga surildi" else "Tepaga surildi")
                     else "Aylantiradigan joy topilmadi"
                 }
+                is Cmd.Seek -> seek(c.seconds)
+                Cmd.DateNow -> dateNow()
+                Cmd.Weather -> weather()
+                Cmd.Prayer -> prayer()
+                is Cmd.Currency -> currency(c.code)
+                is Cmd.VolSet -> volSet(c.percent)
+                is Cmd.Ringer -> ringer(c.mode)
+                is Cmd.Panel -> panel(c.kind)
+                is Cmd.NoteAdd -> "—"
+                Cmd.NoteRead -> noteRead()
+                Cmd.NoteClear -> { Store.clearNotes(); speak("Yozuvlar o'chirildi"); "Yozuvlar o'chirildi" }
+                is Cmd.Remind -> remind(c)
+                is Cmd.GymRest -> gymRest(c.seconds)
+                Cmd.GymStop -> if (gymCancel()) "To'xtatildi" else "Hozir taymer yoki sanoq yo'q"
+                is Cmd.GymCount -> gymCount(c.n)
+                Cmd.SetAdd -> setBump(1)
+                Cmd.SetAsk -> setBump(0)
+                Cmd.SetReset -> setBump(-1)
                 Cmd.Teach, Cmd.Help -> "—"
                 Cmd.Unknown -> "Buyruq tanilmadi"
             }
@@ -253,12 +275,17 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         return if (f(svc)) label else "Bajarib bo'lmadi"
     }
 
-    private fun alarm(h: Int, m: Int): String {
+    private fun remind(c: Cmd.Remind): String {
+        val r = alarm(c.hour, c.minute, c.text.ifBlank { "Eslatma" })
+        return if (r.startsWith("Budilnik qo'yildi")) "Eslatma qo'yildi: " + r.substringAfter(": ") + " " + c.text else r
+    }
+
+    private fun alarm(h: Int, m: Int, msg: String = "Ovozli boshqaruv"): String {
         if (h < 0) return "Soat nechiga? Masalan: «ertalab oltiga budilnik qo'y»."
         val i = Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, h)
             .putExtra(AlarmClock.EXTRA_MINUTES, m)
-            .putExtra(AlarmClock.EXTRA_MESSAGE, "Ovozli boshqaruv")
+            .putExtra(AlarmClock.EXTRA_MESSAGE, msg)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         return if (launch(i)) String.format(Locale.US, "Budilnik qo'yildi: %02d:%02d", h, m)
         else "Soat ilovasi budilnikni qabul qilmadi."
@@ -279,10 +306,14 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         return when (kind) {
             "youtube" -> {
                 val url = Uri.parse("https://www.youtube.com/results?search_query=$enc")
-                val ok = launch(Intent(Intent.ACTION_VIEW, url).setPackage("com.google.android.youtube")) ||
-                    launch(Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", q)) ||
+                val ok = launch(Intent(Intent.ACTION_SEARCH).setPackage(YT).putExtra("query", q)) ||
+                    launch(Intent(Intent.ACTION_VIEW, url).setPackage(YT)) ||
                     launch(Intent(Intent.ACTION_VIEW, url))
-                if (ok) "YouTube'da qidirilmoqda: $q" else "YouTube ochilmadi"
+                if (ok) {
+                    // Ilova faqat ochilib, qidirmagan bo'lsa: ekrandan o'zimiz qidiramiz.
+                    main.postDelayed({ youtubeUiSearch(q) }, 3500)
+                    "YouTube'da qidirilmoqda: $q"
+                } else "YouTube ochilmadi"
             }
             "maps" -> {
                 if (launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$enc")))) "Xaritada qidirilmoqda: $q"
@@ -299,7 +330,21 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
 
     // ---------- Qo'ng'iroqni ko'tarish / rad etish ----------
 
+    private val ANSWER_LABELS = listOf(
+        "answer", "accept", "javob ber", "kotar", "ответить", "принять", "cevapla", "kabul"
+    )
+    private val HANGUP_LABELS = listOf(
+        "hang up", "hangup", "end call", "end", "decline", "reject", "завершить", "сбросить",
+        "отклонить", "tugat", "uzish", "kapat", "reddet", "bitir"
+    )
+    private val HANGUP_UI = listOf(
+        "end call", "hang up", "завершить звонок", "завершить вызов", "завершить", "сбросить",
+        "qongiroqni tugatish", "tugatish", "uzish", "aramayi bitir", "kapat", "end"
+    )
+
     private fun answerCall(): String {
+        // Telegram/WhatsApp/telefon bildirishnomasidagi "Javob berish" tugmasi.
+        if (NotifService.fireCallAction(ANSWER_LABELS)) return "Qo'ng'iroq ko'tarildi"
         if (android.os.Build.VERSION.SDK_INT < 26) return "Bu Android versiyasida ovoz bilan ko'tarib bo'lmaydi"
         if (ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
             return "Ruxsat kerak: ilovada «1. Ruxsatlar» tugmasini bosing."
@@ -309,13 +354,24 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         return "Qo'ng'iroq ko'tarildi"
     }
 
+    /** Qo'ng'iroqni rad etadi yoki suhbatni uzadi: telefon, Telegram, WhatsApp. */
     private fun rejectCall(): String {
-        if (android.os.Build.VERSION.SDK_INT < 28) return "Bu Android versiyasida ovoz bilan rad etib bo'lmaydi"
-        if (ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
-            return "Ruxsat kerak: ilovada «1. Ruxsatlar» tugmasini bosing."
+        if (android.os.Build.VERSION.SDK_INT >= 28 &&
+            ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            val ended = try {
+                tm.endCall()
+            } catch (e: Exception) {
+                false
+            }
+            if (ended) return "Qo'ng'iroq tugatildi"
         }
-        val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-        return if (tm.endCall()) "Qo'ng'iroq tugatildi" else "Tugatadigan qo'ng'iroq topilmadi"
+        if (NotifService.fireCallAction(HANGUP_LABELS)) return "Qo'ng'iroq tugatildi"
+        val svc = VoiceAccessibilityService.instance
+        if (svc != null && svc.clickAny(HANGUP_UI, true)) return "Qo'ng'iroq tugatildi"
+        if (svc != null && svc.clickAny(HANGUP_UI, false)) return "Qo'ng'iroq tugatildi"
+        return "Tugatadigan qo'ng'iroq topilmadi"
     }
 
     // ---------- Xabarlarni o'qish ----------
@@ -329,10 +385,9 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             speak(Say.noMsg(langProvider()))
             return "Yangi xabar yo'q."
         }
-        val say = unread.joinToString(". ") { "${it.sender}: ${it.text}" }.take(400)
         unread.forEach { it.read = true }
-        speak(say)
-        return "✉ " + say.take(200)
+        speakMessages(unread)
+        return "✉ " + unread.joinToString(" | ") { "${it.sender}: ${it.text}" }.take(200)
     }
 
     // ---------- Kontakt, SMS, joylashuv (SOS uchun) ----------
@@ -437,14 +492,87 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
 
     private fun next(): String {
         if (isScrollApp()) return swipe(true)
+        youtubeStep(true)?.let { return it }
         mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
         return "Keyingi"
     }
 
     private fun prev(): String {
         if (isScrollApp()) return swipe(false)
+        youtubeStep(false)?.let { return it }
         mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         return "Orqaga"
+    }
+
+    private val YT = "com.google.android.youtube"
+
+    /** YouTube ochiq bo'lsa, "keyingi/oldingi video" tugmasini ekrandan bosadi. Aks holda null. */
+    private fun youtubeStep(next: Boolean): String? {
+        if (VoiceAccessibilityService.currentPkg != YT) return null
+        val svc = VoiceAccessibilityService.instance ?: return null
+        val labels = if (next) listOf(
+            "next video", "next", "keyingi video", "keyingi", "следующее видео", "следующий", "sonraki video", "sonraki"
+        ) else listOf(
+            "previous video", "previous", "oldingi video", "oldingi", "предыдущее видео", "предыдущий", "onceki video", "onceki"
+        )
+        if (svc.clickAny(labels, true)) return if (next) "Keyingi video" else "Oldingi video"
+        if (svc.screenContains("shorts")) return swipe(next)
+        // Boshqaruv tugmalari yashirin bo'lishi mumkin: videoni bosib ko'rsatamiz, so'ng qayta urinamiz.
+        svc.tap(0.5f, 0.17f)
+        main.postDelayed({
+            val s2 = VoiceAccessibilityService.instance
+            if (s2 == null || !s2.clickAny(labels, true)) {
+                mediaKey(if (next) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            }
+        }, 700)
+        return if (next) "Keyingi video" else "Oldingi video"
+    }
+
+    /** YouTube qidiruvi ochilmagan bo'lsa: qidiruv belgisini bosib, matnni yozib, yuboradi. */
+    private fun youtubeUiSearch(q: String) {
+        val svc = VoiceAccessibilityService.instance ?: return
+        if (VoiceAccessibilityService.currentPkg != YT) return
+        val key = q.split(" ").firstOrNull { it.length >= 3 } ?: q
+        if (svc.screenContains(key)) return // allaqachon natijalar ochilgan
+        if (!svc.clickAny(listOf("search", "qidirish", "qidiruv", "поиск", "arama", "ara"), false)) return
+        main.postDelayed({
+            val s2 = VoiceAccessibilityService.instance ?: return@postDelayed
+            if (!s2.setInputText(q)) return@postDelayed
+            main.postDelayed({
+                val s3 = VoiceAccessibilityService.instance ?: return@postDelayed
+                if (!s3.imeEnter()) s3.clickAny(listOf(q), true)
+            }, 800)
+        }, 1000)
+    }
+
+    /** Oldinga (+) yoki orqaga (-) soniyada o'tkazadi; Int.MIN_VALUE/2 = boshidan. */
+    private fun seek(sec: Int): String {
+        if (!listenerEnabled()) return "Ruxsat kerak: ilovada «3. Bildirishnomalarga kirish» ni yoqing."
+        val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        val sessions = try {
+            msm.getActiveSessions(ComponentName(ctx, NotifService::class.java))
+        } catch (e: SecurityException) {
+            return "Ruxsat yo'q"
+        }
+        val ctrl = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: sessions.firstOrNull() ?: return "Hozir hech narsa chalinmayapti."
+        val st = ctrl.playbackState
+        val tc = ctrl.transportControls
+        if (sec == Int.MIN_VALUE / 2) {
+            tc.seekTo(0)
+            return "Boshidan"
+        }
+        val canSeek = st != null && (st.actions and PlaybackState.ACTION_SEEK_TO) != 0L
+        if (canSeek && st != null) {
+            var cur = st.position
+            if (st.state == PlaybackState.STATE_PLAYING) {
+                cur += ((android.os.SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+            }
+            tc.seekTo((cur + sec * 1000L).coerceAtLeast(0L))
+        } else {
+            if (sec > 0) tc.fastForward() else tc.rewind()
+        }
+        return if (sec > 0) "$sec soniya oldinga" else "${-sec} soniya orqaga"
     }
 
     /** next = true: keyingi (barmoq pastdan tepaga), false: oldingi. */
@@ -761,14 +889,293 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         return "$appName topilmadi yoki ochilmadi."
     }
 
+    // ---------- Ovoz darajasi, rejimlar, sozlamalar ----------
+
+    private fun volSet(pct: Int): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * pct / 100f), AudioManager.FLAG_SHOW_UI)
+        return "Ovoz $pct foiz"
+    }
+
+    private fun ringer(mode: String): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return try {
+            when (mode) {
+                "vibrate" -> { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE; "Vibratsiya rejimi" }
+                "normal" -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; "Ovozli rejim" }
+                else -> try {
+                    am.ringerMode = AudioManager.RINGER_MODE_SILENT
+                    "Jim rejim"
+                } catch (e: SecurityException) {
+                    am.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                    "Jim rejim uchun «Bezovta qilmang» ruxsati kerak. Hozircha vibratsiya rejimi qo'yildi"
+                }
+            }
+        } catch (e: Exception) {
+            "Rejimni o'zgartirib bo'lmadi"
+        }
+    }
+
+    private fun panel(kind: String): String {
+        val i = when (kind) {
+            "wifi" -> if (android.os.Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            else Intent(Settings.ACTION_WIFI_SETTINGS)
+            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            else -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        }
+        return if (launch(i)) "Sozlama ochildi" else "Sozlamani ochib bo'lmadi"
+    }
+
+    // ---------- Sana, ob-havo, namoz vaqti, valyuta kursi ----------
+
+    private val uzDays = listOf("yakshanba", "dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba")
+    private val uzMonths = listOf(
+        "yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"
+    )
+
+    private fun dateNow(): String {
+        val c = java.util.Calendar.getInstance()
+        val r = when (langProvider()) {
+            "uz" -> "Bugun ${c.get(java.util.Calendar.DAY_OF_MONTH)} ${uzMonths[c.get(java.util.Calendar.MONTH)]}, " +
+                uzDays[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+            else -> java.text.SimpleDateFormat("d MMMM, EEEE", Locale(langProvider())).format(c.time)
+        }
+        speak(r)
+        return r
+    }
+
+    /** Oxirgi ma'lum joylashuv; bo'lmasa Urganch. */
+    private fun latLon(): Triple<Double, Double, Boolean> {
+        val url = locationUrl()
+        if (url != null) {
+            val p = url.substringAfter("?q=").split(",")
+            val la = p.getOrNull(0)?.toDoubleOrNull()
+            val lo = p.getOrNull(1)?.toDoubleOrNull()
+            if (la != null && lo != null) return Triple(la, lo, true)
+        }
+        return Triple(41.55, 60.63, false)
+    }
+
+    private fun background(label: String, work: () -> String): String {
+        Thread {
+            val r = try {
+                work()
+            } catch (e: Exception) {
+                "Internetdan ma'lumot olib bo'lmadi"
+            }
+            main.post {
+                Bus.addLine("    → $r")
+                speak(r)
+            }
+        }.start()
+        return label
+    }
+
+    private fun weatherWord(code: Int): String = when (code) {
+        0 -> "ochiq"
+        1, 2 -> "asosan ochiq"
+        3 -> "bulutli"
+        45, 48 -> "tumanli"
+        in 51..57 -> "mayda yomg'ir"
+        in 61..67 -> "yomg'ir"
+        in 71..77 -> "qor"
+        in 80..82 -> "jala"
+        in 85..86 -> "qor"
+        in 95..99 -> "momaqaldiroq"
+        else -> "o'zgaruvchan"
+    }
+
+    private fun weather(): String {
+        val (la, lo, exact) = latLon()
+        return background("Ob-havo olinmoqda...") {
+            val body = Net.get(
+                "https://api.open-meteo.com/v1/forecast?latitude=$la&longitude=$lo" +
+                    "&current=temperature_2m,weather_code,wind_speed_10m" +
+                    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                    "&timezone=auto&forecast_days=1"
+            ) ?: return@background "Internet yo'q yoki ob-havo xizmati javob bermadi"
+            val j = org.json.JSONObject(body)
+            val cur = j.getJSONObject("current")
+            val d = j.getJSONObject("daily")
+            val t = Math.round(cur.getDouble("temperature_2m")).toInt()
+            val hi = Math.round(d.getJSONArray("temperature_2m_max").getDouble(0)).toInt()
+            val lw = Math.round(d.getJSONArray("temperature_2m_min").getDouble(0)).toInt()
+            val rain = d.getJSONArray("precipitation_probability_max").optInt(0, 0)
+            val w = weatherWord(cur.getInt("weather_code"))
+            val wind = Math.round(cur.getDouble("wind_speed_10m")).toInt()
+            "Hozir $t daraja, $w. Bugun $lw dan $hi gacha. Yog'ingarchilik $rain foiz. Shamol soatiga $wind kilometr." +
+                if (exact) "" else " Joylashuv topilmadi, Urganch uchun."
+        }
+    }
+
+    private fun prayer(): String {
+        val (la, lo, exact) = latLon()
+        return background("Namoz vaqtlari olinmoqda...") {
+            val body = Net.get("https://api.aladhan.com/v1/timings?latitude=$la&longitude=$lo&method=3&school=1")
+                ?: return@background "Internet yo'q yoki xizmat javob bermadi"
+            val t = org.json.JSONObject(body).getJSONObject("data").getJSONObject("timings")
+            val names = listOf("Fajr" to "Bomdod", "Sunrise" to "Quyosh chiqishi", "Dhuhr" to "Peshin",
+                "Asr" to "Asr", "Maghrib" to "Shom", "Isha" to "Xufton")
+            val now = java.util.Calendar.getInstance()
+            val nowMin = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+            val parts = ArrayList<String>()
+            var next: String? = null
+            for ((k, uz) in names) {
+                val hhmm = t.getString(k).take(5)
+                val hh = hhmm.substringBefore(":").toInt()
+                val mm = hhmm.substringAfter(":").toInt()
+                parts.add("$uz $hh:${"%02d".format(mm)}")
+                if (next == null && hh * 60 + mm > nowMin && k != "Sunrise") next = "$uz $hh:${"%02d".format(mm)}"
+            }
+            parts.joinToString(", ") + "." + (if (next != null) " Keyingisi: $next." else "") +
+                if (exact) "" else " Joylashuv topilmadi, Urganch uchun."
+        }
+    }
+
+    private fun currency(code: String?): String {
+        return background("Kurs olinmoqda...") {
+            val body = Net.get("https://cbu.uz/uz/arkhiv-kursov-valyut/json/")
+                ?: return@background "Internet yo'q yoki Markaziy bank xizmati javob bermadi"
+            val arr = org.json.JSONArray(body)
+            val want = if (code == null) listOf("USD", "EUR", "RUB") else listOf(code)
+            val names = mapOf("USD" to "Dollar", "EUR" to "Yevro", "RUB" to "Rubl")
+            val parts = ArrayList<String>()
+            for (w in want) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("Ccy") == w) {
+                        val rate = o.optString("Rate").toDoubleOrNull() ?: continue
+                        parts.add("${names[w]} ${Math.round(rate)} so'm")
+                    }
+                }
+            }
+            if (parts.isEmpty()) "Kurs topilmadi" else "Markaziy bank kursi: " + parts.joinToString(", ")
+        }
+    }
+
+    // ---------- Yozuvlar ----------
+
+    private fun noteRead(): String {
+        val n = Store.notes()
+        if (n.isEmpty()) {
+            speak("Yozuvlar yo'q")
+            return "Yozuvlar yo'q"
+        }
+        val last = n.takeLast(5)
+        speakSeq(listOf("Yozuvlar soni ${n.size}") + last, 800)
+        return "Yozuvlar: " + last.joinToString(" | ").take(200)
+    }
+
+    // ---------- Zal rejimi: dam olish taymeri, sanash, setlar ----------
+
+    private val gymTasks = ArrayList<Runnable>()
+
+    private fun gymAt(ms: Long, f: () -> Unit) {
+        val r = Runnable {
+            f()
+        }
+        gymTasks.add(r)
+        main.postDelayed(r, ms)
+    }
+
+    /** Ishlayotgan taymer/sanoq bo'lsa to'xtatadi va true qaytaradi. */
+    fun gymCancel(): Boolean {
+        val had = gymTasks.isNotEmpty()
+        gymTasks.forEach { main.removeCallbacks(it) }
+        gymTasks.clear()
+        return had
+    }
+
+    private fun uzNum(n: Int): String {
+        val ones = listOf("", "bir", "ikki", "uch", "to'rt", "besh", "olti", "yetti", "sakkiz", "to'qqiz")
+        val tens = listOf("", "o'n", "yigirma", "o'ttiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "to'qson")
+        if (n == 0) return "nol"
+        return (tens[n / 10 % 10] + " " + ones[n % 10]).trim()
+    }
+
+    private fun sayNum(n: Int): String = if (langProvider() == "uz") uzNum(n) else n.toString()
+
+    private fun gymRest(sec: Int): String {
+        gymCancel()
+        val s = sec.coerceIn(5, 900)
+        speak(if (s % 60 == 0) "Dam olish ${sayNum(s / 60)} daqiqa" else "Dam olish ${sayNum(s)} soniya")
+        if (s > 25) gymAt((s - 10) * 1000L) { speak("O'n soniya qoldi") }
+        gymAt(s * 1000L) {
+            gymTasks.clear()
+            speak("Dam olish tugadi. Keyingi setga tayyorlaning")
+        }
+        return "Dam olish: $s soniya"
+    }
+
+    private fun gymCount(n: Int): String {
+        gymCancel()
+        val k = n.coerceIn(1, 50)
+        val step = 2600L
+        for (i in 1..k) {
+            gymAt(1500L + (i - 1) * step) { speak(sayNum(i)) }
+        }
+        gymAt(1500L + k * step) {
+            gymTasks.clear()
+            speak("Tamom. ${sayNum(k)} ta")
+        }
+        return "Sanayman: $k ta (to'xtatish uchun «to'xta» deng)"
+    }
+
+    /** delta: 1 = yangi set, 0 = hozirgi raqam, -1 = nolga tushirish. */
+    private fun setBump(delta: Int): String {
+        val r = when {
+            delta < 0 -> { Store.setCount = 0; "Setlar nolga tushirildi" }
+            delta == 0 -> "Hozir ${sayNum(Store.setCount)}-set"
+            else -> { Store.setCount = Store.setCount + 1; "${sayNum(Store.setCount)}-set" }
+        }
+        speak(r)
+        return r
+    }
+
+    /** Ilova nomini aytish bilan ochish: nom yetarlicha aniq mos kelsa nomini, aks holda null. */
+    fun guessApp(spoken: String): String? {
+        val n = Text.norm(spoken)
+        if (n.length < 4) return null
+        val pm = ctx.packageManager
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val forms = AppAliases.forms(spoken)
+        for (ri in pm.queryIntentActivities(q, 0)) {
+            val label = Text.norm(ri.loadLabel(pm).toString())
+            if (label.length < 3) continue
+            for (f in forms) {
+                if (f.length >= 4 && Text.similarity(f, label) >= 0.82) return ri.loadLabel(pm).toString()
+            }
+        }
+        return null
+    }
+
+    /** Ilovalar nomlaridagi so'zlar (Vosk va Google'ga yordam berish uchun). */
+    fun appWords(): Set<String> {
+        val out = LinkedHashSet<String>()
+        try {
+            val pm = ctx.packageManager
+            val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            for (ri in pm.queryIntentActivities(q, 0)) {
+                for (w in ri.loadLabel(pm).toString().lowercase().split(Regex("[^\\p{L}]+"))) {
+                    if (w.length in 3..14) out.add(w)
+                }
+                if (out.size >= 160) break
+            }
+        } catch (e: Exception) {
+            // ruxsat bo'lmasa bo'sh qoladi
+        }
+        return out
+    }
+
     // ---------- Ovoz bilan javob ----------
 
     val canSpeak: Boolean get() = ttsReady
 
-    /** Matnni ovozda aytadi. Aytish boshlangan bo'lsa true. */
-    fun speak(text: String): Boolean {
-        val t = tts ?: return false
-        if (!ttsReady) return false
+    /** Tilni, ovozni, tezlikni sozlaydi. Matnni o'qiladigan shaklga o'tkazuvchi funksiyani qaytaradi. */
+    private fun prep(): ((String) -> String)? {
+        val t = tts ?: return null
+        if (!ttsReady) return null
         val candidates = when (langProvider()) {
             "ru" -> listOf(Locale("ru", "RU"))
             "tr" -> listOf(Locale("tr", "TR"))
@@ -783,7 +1190,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 break
             }
         }
-        if (!ok) return false
+        if (!ok) return null
         val wanted = Store.ttsVoice
         if (wanted.isNotBlank()) {
             try {
@@ -796,11 +1203,39 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         t.setPitch(Store.ttsPitch)
         // O'zbekcha ovoz bo'lmasa, turkcha ovoz o'qiydi: matnni turkcha imloga o'tkazamiz.
         val vl = t.voice?.locale?.language
-        val reading = if (langProvider() == "uz" && (vl == "tr" || vl == "az")) {
-            Say.toTurkishReading(text)
-        } else text
+        val turkish = langProvider() == "uz" && (vl == "tr" || vl == "az")
+        return { x -> if (turkish) Say.toTurkishReading(x) else x }
+    }
+
+    /** Matnni ovozda aytadi. Aytish boshlangan bo'lsa true. */
+    fun speak(text: String): Boolean = speakSeq(listOf(text), 0)
+
+    /** Bir nechta gapni ketma-ket aytadi, orasida gapMs millisekund jim turadi. */
+    fun speakSeq(items: List<String>, gapMs: Long = 1000): Boolean {
+        val t = tts ?: return false
+        val conv = prep() ?: return false
+        val clean = items.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return false
         spokeThisTurn = true
-        lastSpoken = text
-        return t.speak(reading, TextToSpeech.QUEUE_FLUSH, null, "u1") == TextToSpeech.SUCCESS
+        lastSpoken = clean.joinToString(". ")
+        val ids = clean.map { "u" + (++idCounter) }
+        lastId = ids.last()
+        var ok = true
+        clean.forEachIndexed { i, s ->
+            val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            if (i > 0 && gapMs > 0) t.playSilentUtterance(gapMs, TextToSpeech.QUEUE_ADD, "g" + ids[i])
+            if (t.speak(conv(s), mode, null, ids[i]) != TextToSpeech.SUCCESS) ok = false
+        }
+        return ok
+    }
+
+    /** Xabarlarni "Ona yozdi" - bir soniya pauza - matn tarzida o'qiydi. */
+    fun speakMessages(msgs: List<Msg>) {
+        val parts = ArrayList<String>()
+        for (m in msgs) {
+            parts.add(Say.msgFrom(langProvider(), m.sender))
+            parts.add(m.text.take(300))
+        }
+        speakSeq(parts, 1000)
     }
 }

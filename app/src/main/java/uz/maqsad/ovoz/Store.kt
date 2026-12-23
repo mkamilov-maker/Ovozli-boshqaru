@@ -321,4 +321,32 @@ object Store {
         rawSet = mutableSetOf()
         sp?.edit()?.remove("wake_learned")?.remove("aliases")?.remove("raw_words")?.apply()
     }
+
+    // ---------- Yozuvlar (eslatmalar) va setlar ----------
+
+    fun notes(): List<String> {
+        val out = ArrayList<String>()
+        try {
+            val arr = JSONArray(sp?.getString("notes", "[]") ?: "[]")
+            for (i in 0 until arr.length()) out.add(arr.getString(i))
+        } catch (e: Exception) {
+            // bo'sh
+        }
+        return out
+    }
+
+    fun addNote(text: String) {
+        val l = notes().toMutableList()
+        l.add(text.take(400))
+        while (l.size > 40) l.removeAt(0)
+        sp?.edit()?.putString("notes", JSONArray(l).toString())?.apply()
+    }
+
+    fun clearNotes() {
+        sp?.edit()?.remove("notes")?.apply()
+    }
+
+    var setCount: Int
+        get() = sp?.getInt("set_count", 0) ?: 0
+        set(v) { sp?.edit()?.putInt("set_count", v.coerceIn(0, 99))?.apply() }
 }

@@ -1,12 +1,28 @@
-OVOZLI BOSHQARUV 2.1
+OVOZLI BOSHQARUV 2.2
 
 Yuklash: zip ichidagi "app" papkasini GitHub'ga yuklang (eskisini almashtiring), Actions'da yashil ✓ ni kuting, APK'ni eskisining ustiga o'rnating.
-1.7, 1.8, 2.0 dagi hamma narsa shu zip ichida.
+1.7 dan 2.1 gacha hamma narsa shu zip ichida.
 
-YANGI (2.1)
-- Yangi ilova belgisi (rasmi): to'q ko'k fonda yashil mikrofon.
-- Yangi xabar yozish: "Alisherga xabar yoz" (SMS), "Alisherga whatsappdan xabar yoz", "Alisherga telegramdan xabar yoz".
-  Ilova matnni diktovka qiladi, o'qib beradi, "ha" desangiz yuboradi. WhatsApp/Telegram uchun "Maxsus imkoniyatlar" yoqilgan bo'lishi kerak.
-- "pastga aylantir", "tepaga aylantir": ekranni suradi.
-- SOS: birinchi kontakt javob bermasa (60 soniya), keyingisiga oddiy qo'ng'iroq (3 tagacha). "Men xavfsizman" deyilsa to'xtaydi.
-- 2.0: ko'r rejimi, yangi ko'rinish, "ekranda nima bor", "qayerdaman", "takrorla", "sekinroq/tezroq gapir".
+YANGI (2.2)
+
+Tuzatildi:
+- Ilovani faqat nomini aytib ochish: "Telegram", "Instagram", "Kamera" desangiz ham ochiladi. "telegramga kir", "kamerani ishga tushir" ham ishlaydi.
+- Xabar o'qishda: "Ona yozdi" - bir soniya pauza - xabar matni. Bir nechta xabar bo'lsa, orasida ham pauza.
+- YouTube qidiruvi: "youtubeda ... qidir". Agar ilova faqat ochilib qolsa, ilova o'zi qidiruv tugmasini bosib yozadi (Maxsus imkoniyatlar yoqilgan bo'lishi kerak).
+- YouTube'da "keyingi"/"oldingi": ekrandagi "keyingi video" tugmasini bosadi; Shorts bo'lsa suradi.
+- Qo'ng'iroqni uzish: "uz", "aloqani uz", "qo'ng'iroqni tugat", "trubkani qo'y". Telefon, Telegram va WhatsApp uchun. Qo'ng'iroqni ko'tarish ham Telegram/WhatsApp'da ishlaydi.
+- Google dvigateli: aniq Google xizmati tanlanadi, buyruq so'zlari ustuvor beriladi, kirillda yozilgan o'zbekcha gaplar ham tushuniladi, jurnalda "variantlar" ko'rinadi (noto'g'ri tushunilganini bosib o'rgatish uchun).
+
+Yangi buyruqlar:
+- Zal: "dam olish to'qson soniya" (tugaganda o'zi aytadi, 10 soniya qolganda ham), "dam olishni bekor qil", "o'n marta sanab ber" ("to'xta" desangiz to'xtaydi), "set qo'sh", "nechanchi set", "setlarni nolga tushir".
+- Yozuvlar: "eslatma yoz dori ich", "yozib qo'y ...", "eslatma yoz" (keyin aytasiz), "yozuvlarimni o'qi", "yozuvlarni o'chir", "eslatma qo'y soat beshda dori ich" (budilnik bilan).
+- Ma'lumot (internet kerak): "ob-havo", "namoz vaqtlari", "dollar kursi", "kurs", "bugun nechanchi sana".
+- Musiqa/video: "o'n soniya oldinga", "yigirma soniya orqaga", "boshidan qo'y".
+- Ovoz: "ovozni yarimga qo'y", "ovozni oxirigacha qo'y", "ovozni o'chir", "ovozni ellik foiz qil".
+- Rejim: "jim rejim", "vibratsiya rejimi", "ovozli rejim".
+- Sozlamalar: "wifi", "bluetooth", "joylashuvni yoq" (sozlama oynasi ochiladi).
+
+Eslatma:
+- Namoz vaqtlari taxminiy hisob. Bir necha kun o'zingizdagi masjid taqvimi bilan solishtirib ko'ring, farq bo'lsa ayting, sozlayman.
+- Joylashuv topilmasa, ob-havo va namoz Urganch uchun aytiladi.
+- Suhbat paytida "uz" deganingizni telefon eshitmasligi mumkin (Android qo'ng'iroq paytida mikrofonni boshqa ilovalarga bermaydi). Bu holatni sinab natijasini ayting.

@@ -113,6 +113,7 @@ class VoiceService : Service(), RecognitionListener {
             }
         }
         actions = Actions(this) { lang }
+        Thread { Resolver.extraWords = actions.appWords() }.start()
         NotifService.onIncomingCall = { who ->
             main.post {
                 ringingUntil = SystemClock.elapsedRealtime() + 30000
@@ -125,7 +126,7 @@ class VoiceService : Service(), RecognitionListener {
                 Bus.addLine("✉ ${m.sender}: ${m.text.take(80)}")
                 if (Store.autoRead && !teaching && sosRunnable == null) {
                     m.read = true
-                    actions.speak("${m.sender}: ${m.text}".take(300))
+                    actions.speakMessages(listOf(m))
                 }
             }
         }
@@ -316,7 +317,14 @@ class VoiceService : Service(), RecognitionListener {
         try {
             gErrors = 0
             gPaused = false
-            val r = SpeechRecognizer.createSpeechRecognizer(this)
+            val gSvc = android.content.ComponentName(
+                "com.google.android.googlequicksearchbox",
+                "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+            )
+            val hasGoogle = runCatching { packageManager.getServiceInfo(gSvc, 0); true }.getOrDefault(false)
+            val r = if (hasGoogle) SpeechRecognizer.createSpeechRecognizer(this, gSvc)
+            else SpeechRecognizer.createSpeechRecognizer(this)
+            Bus.addLine(if (hasGoogle) "— Google ovoz xizmati tanlandi —" else "— Telefonning standart ovoz xizmati ishlatilmoqda —")
             r.setRecognitionListener(googleListener)
             gRec = r
             Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «${Store.wakeWord}» deng" else "gapiring")
@@ -351,13 +359,33 @@ class VoiceService : Service(), RecognitionListener {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag())
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        if (!inSpecial()) {
+            // Buyruq so'zlari ustuvor bo'lsin (Android 13+ da ishlaydi, eskisida e'tiborsiz qoladi).
+            i.putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", biasWords())
+        }
         try {
             r.startListening(i)
         } catch (e: Exception) {
             main.postDelayed(gListen, 1500)
         }
+    }
+
+    private fun biasWords(): ArrayList<String> {
+        val l = ArrayList<String>()
+        l.addAll(
+            listOf(
+                "keyingi", "oldingi", "to'xta", "davom et", "ovozni oshir", "ovozni pasaytir", "chiroqni yoq",
+                "chiroqni o'chir", "bosh ekran", "orqaga", "oxirgi ilovalar", "xabarni o'qi", "javob yoz",
+                "qo'ng'iroqni ko'tar", "uz", "qo'ng'iroqni tugat", "ekranda nima bor", "youtubeda qidir",
+                "dam olish", "sanab ber", "eslatma yoz", "ob-havo", "namoz vaqtlari", "dollar kursi", "yordam"
+            )
+        )
+        l.addAll(Resolver.extraWords.take(60))
+        return l
     }
 
     private val googleListener = object : android.speech.RecognitionListener {
@@ -387,9 +415,12 @@ class VoiceService : Service(), RecognitionListener {
                 }
                 var conf = scores?.getOrNull(pick)?.toDouble() ?: 1.0
                 if (conf < 0) conf = 1.0
+                if (list.size > 1 && !inSpecial()) {
+                    Bus.addLine("  (variantlar: " + list.take(4).joinToString(" | ") + ")")
+                }
                 handleUtterance(list[pick], conf)
             }
-            if (!gPaused) main.postDelayed(gListen, 300)
+            if (!gPaused) main.postDelayed(gListen, 120)
         }
 
         override fun onError(error: Int) {
@@ -397,7 +428,7 @@ class VoiceService : Service(), RecognitionListener {
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                     gErrors = 0
-                    if (!gPaused) main.postDelayed(gListen, 300)
+                    if (!gPaused) main.postDelayed(gListen, 120)
                 }
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                     runCatching { gRec?.cancel() }
@@ -724,7 +755,15 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun runCommand(text: String, conf: Double) {
         val canon = Resolver.resolve(text)
-        val cmd = CommandParser.parse(canon)
+        var cmd = CommandParser.parse(canon)
+        if (cmd == Cmd.Unknown && conf >= Store.minConf) {
+            // Faqat ilova nomi aytilgan bo'lishi mumkin: «Telegram», «YouTube».
+            val tk = CommandParser.tokens(text)
+            if (tk.size in 1..3) {
+                val app = actions.guessApp(tk.joinToString(" "))
+                if (app != null) cmd = Cmd.OpenApp(app)
+            }
+        }
         if (cmd == Cmd.Unknown || conf < Store.minConf) {
             Bus.addLine("    → tanilmadi")
             if (!Store.wakeEnabled) {
@@ -757,6 +796,11 @@ class VoiceService : Service(), RecognitionListener {
             Cmd.Help -> {
                 Bus.addLine("    → buyruqlar ro'yxati")
                 actions.speak(Say.help(lang))
+                return
+            }
+            is Cmd.NoteAdd -> {
+                Bus.addLine("    → yozuv")
+                startNote(cmd.text)
                 return
             }
             is Cmd.Compose -> {
@@ -844,6 +888,23 @@ class VoiceService : Service(), RecognitionListener {
             actions.speak(Say.confirmSend(lang, txt))
         }
         armSpecialTimer(25000)
+    }
+
+    /** Yozuv: matn aytilgan bo'lsa darhol saqlaydi, bo'lmasa diktovka qiladi. */
+    private fun startNote(text: String) {
+        if (text.isNotBlank()) {
+            Store.addNote(text)
+            Bus.addLine("    → yozuv saqlandi: $text")
+            actions.speak(Say.saved(lang))
+            return
+        }
+        actions.speak("Ayting, yozib qo'yaman")
+        dictateCb = { txt ->
+            Store.addNote(txt)
+            Bus.addLine("    → yozuv saqlandi: $txt")
+            actions.speak(Say.saved(lang))
+        }
+        armSpecialTimer(20000)
     }
 
     /** Yangi xabar: kontaktni topadi, matnni diktovka qiladi, tasdiqlatadi va yuboradi. */

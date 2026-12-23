@@ -53,6 +53,25 @@ sealed class Cmd {
     data class OpenApp(val name: String) : Cmd()
     data class CloseApp(val name: String?) : Cmd()
     data class Call(val name: String, val chan: Chan, val video: Boolean) : Cmd()
+    /** Musiqa/videoni oldinga (+) yoki orqaga (-) o'tkazish, soniyada. Int.MIN_VALUE/2 = boshidan. */
+    data class Seek(val seconds: Int) : Cmd()
+    object DateNow : Cmd()
+    object Weather : Cmd()
+    object Prayer : Cmd()
+    data class Currency(val code: String?) : Cmd()
+    data class VolSet(val percent: Int) : Cmd()
+    data class Ringer(val mode: String) : Cmd()
+    data class Panel(val kind: String) : Cmd()
+    data class NoteAdd(val text: String) : Cmd()
+    object NoteRead : Cmd()
+    object NoteClear : Cmd()
+    data class Remind(val hour: Int, val minute: Int, val text: String) : Cmd()
+    data class GymRest(val seconds: Int) : Cmd()
+    object GymStop : Cmd()
+    data class GymCount(val n: Int) : Cmd()
+    object SetAdd : Cmd()
+    object SetAsk : Cmd()
+    object SetReset : Cmd()
 }
 
 /** Matnni normallashtirish: kirill/turkcha harflar -> oddiy lotin, belgilarni olib tashlash. */
@@ -304,7 +323,41 @@ object CommandParser {
             t.startsWith("arama") || t == "telefon" || t == "qil" || t == "qilib" ||
             t == "ber" || t == "et" || t == "yap" || t == "video" || t == "видео"
 
+    private val cyrToLat = mapOf(
+        'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "yo",
+        'ж' to "j", 'з' to "z", 'и' to "i", 'й' to "y", 'к' to "k", 'л' to "l", 'м' to "m",
+        'н' to "n", 'о' to "o", 'п' to "p", 'р' to "r", 'с' to "s", 'т' to "t", 'у' to "u",
+        'ф' to "f", 'х' to "x", 'ц' to "s", 'ч' to "ch", 'ш' to "sh", 'щ' to "sh", 'ъ' to "",
+        'ы' to "i", 'ь' to "", 'э' to "e", 'ю' to "yu", 'я' to "ya",
+        'ў' to "o", 'қ' to "q", 'ғ' to "g", 'ҳ' to "h"
+    )
+
+    /** O'zbekcha kirill yozuvini lotinga o'giradi (Google ba'zan kirillda yozadi). */
+    fun toLatin(s: String): String {
+        val sb = StringBuilder()
+        for (ch in s.lowercase()) sb.append(cyrToLat[ch] ?: ch.toString())
+        return sb.toString()
+    }
+
     fun parse(text: String): Cmd {
+        val r = parseRaw(text)
+        if (r != Cmd.Unknown) return r
+        if (text.any { it in 'а'..'я' || it == 'ў' || it == 'қ' || it == 'ғ' || it == 'ҳ' || it == 'ё' }) {
+            val lat = toLatin(text)
+            if (lat != text) {
+                val r2 = parseRaw(lat)
+                if (r2 != Cmd.Unknown) return r2
+            }
+        }
+        return Cmd.Unknown
+    }
+
+    private fun firstNum(tk: List<String>): Int? {
+        for (t in tk) numOf(t)?.let { return it }
+        return null
+    }
+
+    private fun parseRaw(text: String): Cmd {
         val tk = tokens(text)
         if (tk.isEmpty()) return Cmd.Unknown
 
@@ -315,6 +368,88 @@ object CommandParser {
             (tk.contains("ne") && has(tk, "yapabil"))
         ) return Cmd.Help
         if (has(tk, "batareya", "zaryad", "батаре", "заряд", "sarj") || tk.contains("pil")) return Cmd.Battery
+
+        // 0y) Zal rejimi: dam olish taymeri, sanash, setlar
+        val restWord = tk.any { it == "dam" || it.startsWith("dinlan") || it.startsWith("отдых") }
+        if (restWord) {
+            if (has(tk, "bekor", "toxta", "ochir", "uchir", "хват", "отмен")) return Cmd.GymStop
+            val sec = parseSeconds(tk)
+            return Cmd.GymRest(if (sec <= 0) 60 else sec.coerceAtMost(900))
+        }
+        if (has(tk, "sanab", "sanash", "sanoq", "считай")) return Cmd.GymCount((firstNum(tk) ?: 10).coerceIn(1, 50))
+        if (tk.any { it == "set" || it == "sett" || it == "сет" || it.startsWith("setlar") || it.startsWith("setni") }) {
+            return when {
+                has(tk, "nechanchi", "nechta", "qancha", "nechi") -> Cmd.SetAsk
+                has(tk, "nol", "tozala", "boshidan", "ochir", "yangila") -> Cmd.SetReset
+                else -> Cmd.SetAdd
+            }
+        }
+
+        // 0x) Eslatma / yozuvlar
+        val noteWord = has(tk, "eslatma", "yozuv", "zametk", "заметк", "zapis")
+        val quickNote = tk.any { it.startsWith("yozib") } && has(tk, "qoy")
+        if (noteWord || quickNote) {
+            if (noteWord && has(tk, "ochir", "uchir", "tozala", "удал")) return Cmd.NoteClear
+            if (noteWord && has(tk, "oqi", "oqib", "ayt", "tingla", "прочит", "bormi", "nima", "korsat")) return Cmd.NoteRead
+            val skipP = listOf(
+                "eslatma", "yozuv", "zametk", "заметк", "zapis", "yoz", "yozib", "qoy", "qosh", "saqla",
+                "soat", "saat", "da", "ga", "ertalab", "kech", "tush", "yarim"
+            )
+            val content = tk.filter { t -> numOf(t) == null && skipP.none { t == it || (it.length > 3 && t.startsWith(it)) } && t !in fillers }
+            val al = parseAlarm(tk)
+            if (al.hour >= 0 && has(tk, "soat", "saat", "ertalab", "kech", "tush")) {
+                return Cmd.Remind(al.hour, al.minute, content.joinToString(" "))
+            }
+            return Cmd.NoteAdd(content.joinToString(" "))
+        }
+
+        // 0w) Sana, ob-havo, namoz, valyuta kursi
+        if (has(tk, "havo", "погод", "hava")) return Cmd.Weather
+        if (has(tk, "namoz", "намаз")) return Cmd.Prayer
+        if (has(tk, "kurs", "valyut", "dollar", "курс", "валют", "доллар", "yevro", "evro", "euro", "rubl", "рубл")) {
+            val code = when {
+                has(tk, "dollar", "доллар") -> "USD"
+                has(tk, "yevro", "evro", "euro", "евро") -> "EUR"
+                has(tk, "rubl", "рубл") -> "RUB"
+                else -> null
+            }
+            return Cmd.Currency(code)
+        }
+        if ((tk.contains("sana") && tk.size <= 3) || (has(tk, "bugun") && has(tk, "necha", "qaysi", "kun", "sana")) ||
+            has(tk, "дата", "число")
+        ) return Cmd.DateNow
+
+        // 0v) Wi-Fi, Bluetooth, joylashuv sozlamalari; jim/vibratsiya rejimi
+        if (has(tk, "wifi", "vayfay", "vaifay", "вайфай", "вай")) return Cmd.Panel("wifi")
+        if (has(tk, "bluetooth", "blyutuz", "blutuz", "блютуз", "bluetuz", "blutus", "blyutus")) return Cmd.Panel("bluetooth")
+        if (has(tk, "geolokatsiya", "lokatsiya", "joylashuv", "локаци") && has(tk, "yoq", "och", "sozlam")) {
+            return Cmd.Panel("location")
+        }
+        if (has(tk, "rejim")) {
+            if (has(tk, "vibra", "titra", "вибр")) return Cmd.Ringer("vibrate")
+            if (has(tk, "jim", "tinch", "беззвуч", "sessiz")) return Cmd.Ringer("silent")
+            if (has(tk, "ovozli", "обычн", "normal")) return Cmd.Ringer("normal")
+        }
+
+        // 0u) Ovozni aniq darajaga qo'yish
+        if (has(tk, "ovoz", "tovush", "звук", "громк", "ses")) {
+            val pct = firstNum(tk)
+            when {
+                has(tk, "oxirig", "maksimal", "toliq", "полн") || (tk.contains("eng") && has(tk, "baland")) -> return Cmd.VolSet(100)
+                has(tk, "yarim", "половин") -> return Cmd.VolSet(50)
+                has(tk, "minimal", "jim", "ochir", "uchir", "mute", "выкл") -> return Cmd.VolSet(0)
+                pct != null && has(tk, "foiz", "процент") -> return Cmd.VolSet(pct.coerceIn(0, 100))
+            }
+        }
+
+        // 0t) Oldinga / orqaga o'tkazish (soniyada)
+        val fwd = has(tk, "oldinga", "ilgari", "перемот")
+        val bwd = has(tk, "orqaga", "ortga", "назад", "geri") && has(tk, "soniy", "daqiq", "sekund", "секунд", "saniye")
+        if (has(tk, "boshidan", "сначала")) return Cmd.Seek(Int.MIN_VALUE / 2)
+        if (fwd || bwd) {
+            val sec = parseSeconds(tk).let { if (it <= 0) 10 else it }
+            return Cmd.Seek(if (fwd) sec else -sec)
+        }
 
         // 0a) Ovozli sozlamalar va ko'zi ko'rmaydiganlar uchun buyruqlar
         if (has(tk, "takror", "повтор", "tekrar")) return Cmd.Repeat
@@ -459,7 +594,7 @@ object CommandParser {
         if (!volWord && (has(tk, "kotar", "возьми", "сними", "cevapla") ||
                 (has(tk, "javob") && has(tk, "ber")))
         ) return Cmd.Answer
-        if (tk.contains("rad") || has(tk, "tashla", "tugat", "отклон", "сброс", "отбой", "reddet")) return Cmd.Reject
+        if (tk.contains("rad") || tk.contains("uz") || has(tk, "tashla", "tugat", "отклон", "сброс", "отбой", "reddet", "uzing", "uzib", "uzil", "trubk", "трубк", "gaplashishni")) return Cmd.Reject
 
         // 5) Ekranni qulflash / bosh ekran
         if (has(tk, "blokir", "qulf", "заблок", "kilitle") ||
@@ -516,10 +651,16 @@ object CommandParser {
             val name = tk.drop(ruVerb + 1).joinToString(" ")
             if (name.isNotBlank()) return Cmd.OpenApp(name)
         }
-        var idx = tk.indexOf("och")
-        if (idx < 0) idx = tk.indexOf("ac") // turkcha "aç"
-        if (idx > 0) {
-            val name = tk.subList(0, idx).filter { it !in fillers }.joinToString(" ")
+        val openVerbs = setOf(
+            "och", "oching", "ochib", "ochgin", "ochvor", "ochsin", "ochsang", "kir", "kiring", "kirgin", "ac"
+        )
+        // «kamerani ishga tushir»: fe'l - «tushir» (oldida «ishga»)
+        val runIdx = tk.indexOfFirst { it.startsWith("tushir") }
+        val idx = if (runIdx > 0 && tk[runIdx - 1] == "ishga") runIdx else tk.indexOfFirst { it in openVerbs }
+        if (idx >= 0) {
+            val verbSkip = openVerbs + setOf("ishga")
+            var name = tk.subList(0, idx).filter { it !in fillers && it !in verbSkip }.joinToString(" ")
+            if (name.isBlank()) name = tk.drop(idx + 1).filter { it !in fillers && it !in verbSkip }.joinToString(" ")
             if (name.isNotBlank()) return Cmd.OpenApp(name)
         }
 
