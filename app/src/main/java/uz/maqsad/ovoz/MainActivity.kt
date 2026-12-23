@@ -249,14 +249,14 @@ class MainActivity : Activity() {
         micInner?.background = Ui.shape(color, 0, this, true)
         micInner?.contentDescription =
             if (running) "Eshitishni to'xtatish. Hozir eshityapti" else "Eshitishni boshlash. Hozir o'chiq"
-        statusPill?.text = stateWord
+        statusPill?.text = Tr.t(stateWord)
         statusPill?.background = Ui.shape((color and 0x00FFFFFF) or 0x55000000, 20, this)
-        statusDetail?.text = st
+        statusDetail?.text = Tr.t(st)
 
         val last = Bus.lines.takeLast(3)
-        lastText?.text = if (last.isEmpty()) "Salom! Mikrofonni bosing va buyruq bering." else last.joinToString("\n")
+        lastText?.text = if (last.isEmpty()) Tr.t("Salom! Mikrofonni bosing va buyruq bering.") else last.joinToString("\n")
 
-        mainBtnBlind?.text = if (running) "ESHITISHNI\nTO'XTATISH" else "ESHITISHNI\nBOSHLASH"
+        mainBtnBlind?.text = Tr.t(if (running) "ESHITISHNI\nTO'XTATISH" else "ESHITISHNI\nBOSHLASH")
         mainBtnBlind?.contentDescription =
             if (running) "Eshitishni to'xtatish tugmasi. Hozir eshityapti" else "Eshitishni boshlash tugmasi. Hozir o'chiq"
 
@@ -269,7 +269,7 @@ class MainActivity : Activity() {
         val next = langOrder[(langOrder.indexOf(Bus.lang) + 1) % langOrder.size]
         Bus.lang = next
         Svc.restartIfRunning(this)
-        render()
+        recreate()
     }
 
     private fun onMainButton() {

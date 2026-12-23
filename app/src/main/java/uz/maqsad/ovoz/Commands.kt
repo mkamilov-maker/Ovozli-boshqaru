@@ -220,7 +220,8 @@ object CommandParser {
         "десять" to 10, "одиннадцать" to 11, "двенадцать" to 12, "тринадцать" to 13,
         "четырнадцать" to 14, "пятнадцать" to 15, "шестнадцать" to 16, "семнадцать" to 17,
         "восемнадцать" to 18, "девятнадцать" to 19, "двадцать" to 20, "тридцать" to 30,
-        "сорок" to 40, "пятьдесят" to 50, "шестьдесят" to 60
+        "сорок" to 40, "пятьдесят" to 50, "шестьдесят" to 60, "семьдесят" to 70, "восемьдесят" to 80,
+        "девяносто" to 90
     )
 
     private val fillers = setOf(
@@ -443,8 +444,10 @@ object CommandParser {
         }
 
         // 0t) Oldinga / orqaga o'tkazish (soniyada)
-        val fwd = has(tk, "oldinga", "ilgari", "перемот")
-        val bwd = has(tk, "orqaga", "ortga", "назад", "geri") && has(tk, "soniy", "daqiq", "sekund", "секунд", "saniye")
+        val wind = has(tk, "перемот")
+        val back = has(tk, "orqaga", "ortga", "назад", "geri")
+        val fwd = has(tk, "oldinga", "ilgari") || (wind && !back)
+        val bwd = back && (wind || has(tk, "soniy", "daqiq", "sekund", "секунд", "saniye", "минут"))
         if (has(tk, "boshidan", "сначала")) return Cmd.Seek(Int.MIN_VALUE / 2)
         if (fwd || bwd) {
             val sec = parseSeconds(tk).let { if (it <= 0) 10 else it }

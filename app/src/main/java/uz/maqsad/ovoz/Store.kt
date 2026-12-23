@@ -28,6 +28,10 @@ object Store {
 
     // ---------- Oddiy sozlamalar ----------
 
+    var lang: String
+        get() = sp?.getString("lang", "uz") ?: "uz"
+        set(v) { sp?.edit()?.putString("lang", v)?.apply() }
+
     var wakeEnabled: Boolean
         get() = sp?.getBoolean("wake", false) ?: false
         set(v) { sp?.edit()?.putBoolean("wake", v)?.apply() }

@@ -46,8 +46,10 @@ object Say {
             "bu qaysi musiqa, soat nechi, batareya, o'rgat, youtubeda qo'shiq qidir, skrinshot, ortga qayt, oxirgi ilovalar, ertalab oltiga budilnik qo'y, xabarni o'qi, javob yoz, qo'ng'iroqni ko'tar, Alisherga xabar yoz, telegramdan Alisherga xabar yoz, yordam, men xavfsizman, takrorla, sekinroq gapir, tezroq gapir, ekranda nima bor, qayerdaman, Alisherga xabar yoz, pastga aylantir. " +
             "Yangi: dam olish to'qson soniya, o'n marta sanab ber, set qo'sh, eslatma yoz, yozuvlarni o'qi, ob-havo, namoz vaqtlari, dollar kursi, bugun nechanchi sana, o'n soniya oldinga, ovozni yarimga qo'y, jim rejim, wifi. Ilovani faqat nomini aytib ham ochsa bo'ladi. Qo'ng'iroq paytida: uz.",
         "Скажите Джарвис, затем команду. Например: следующий, предыдущий, стоп, продолжай, громче, " +
-            "включи фонарик, открой телеграм, позвони маме, таймер на пять минут, что играет, " +
-            "который час, заряд, обучение.",
+            "включи фонарик, открой телеграм, позвони маме, возьми трубку, сбрось, таймер на пять минут, что играет, " +
+            "который час, заряд, обучение, прочитай сообщения, напиши ответ, где я, что на экране, " +
+            "повтори, говори медленнее, говори быстрее, погода, намаз, курс доллара, какое сегодня число, " +
+            "отдых девяносто секунд, заметки, перемотай назад на десять секунд, поставь будильник, скриншот, помогите.",
         "Jarvis deyin, sonra komut verin. Örneğin: sonraki, önceki, dur, devam et, sesi arttır, " +
             "feneri aç, telegram aç, anneyi ara, beş dakika zamanlayıcı, bu hangi şarkı, saat kaç, pil, öğret."
     )
@@ -163,11 +165,13 @@ object Say {
 
     /** Ekran uchun matnni ovozda aytiladigan matnga aylantiradi. */
     fun reply(lang: String, result: String): String {
-        if (looksFailed(result)) {
-            return if (lang == "uz") result.take(120) else fail(lang)
+        val clean = result.replace("♪", "").replace("«", "").replace("»", "")
+        if (lang == "uz") return clean.take(120)
+        if (lang == "ru") {
+            val t = Tr.t(clean)
+            if (t != clean) return t.take(160)
         }
-        return if (lang == "uz") result.replace("♪", "").replace("«", "").replace("»", "").take(120)
-        else ok(lang)
+        return if (looksFailed(result)) fail(lang) else ok(lang)
     }
 
     /** O'rgatiladigan so'zlar ro'yxati. canon - parser tushunadigan to'g'ri ibora. */

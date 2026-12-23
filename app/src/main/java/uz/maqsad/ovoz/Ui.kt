@@ -39,7 +39,7 @@ object Ui {
 
     fun label(ctx: Context, s: String, size: Float = 16f, color: Int = TEXT, bold: Boolean = false) =
         TextView(ctx).apply {
-            text = s
+            text = Tr.t(s)
             textSize = sp(size)
             setTextColor(color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -66,7 +66,7 @@ object Ui {
             if (title != null) {
                 addView(label(ctx, title, 18f, TEXT, true).apply {
                     setPadding(0, 0, 0, dp(ctx, 6))
-                    contentDescription = "$title bo'limi"
+                    contentDescription = Tr.t(title)
                 })
             }
         }
@@ -75,7 +75,7 @@ object Ui {
         ctx: Context, text: String, color: Int, textColor: Int = TEXT, heightDp: Int = 56,
         onClick: () -> Unit
     ): Button = Button(ctx).apply {
-        this.text = text
+        this.text = Tr.t(text)
         isAllCaps = false
         textSize = sp(16f)
         setTextColor(textColor)
@@ -94,7 +94,7 @@ object Ui {
             setPadding(0, dp(ctx, 10), 0, dp(ctx, 10))
             minimumHeight = dp(ctx, 52)
             isClickable = true
-            contentDescription = if (value != null) "$title: $value" else title
+            contentDescription = if (value != null) "${Tr.t(title)}: ${Tr.t(value)}" else Tr.t(title)
             setOnClickListener { onClick() }
             addView(
                 label(ctx, title, 16f).apply { importantForAccessibility = TextView.IMPORTANT_FOR_ACCESSIBILITY_NO },
@@ -111,7 +111,7 @@ object Ui {
 
     fun switchRow(ctx: Context, title: String, checked: Boolean, onChange: (Boolean) -> Unit): Switch =
         Switch(ctx).apply {
-            text = title
+            text = Tr.t(title)
             textSize = sp(16f)
             setTextColor(TEXT)
             isChecked = checked

@@ -13,7 +13,9 @@ object Bus {
     @set:JvmName("assignRunning")
     var running = false
 
-    var lang = "uz"
+    var lang: String
+        get() = Store.lang
+        set(v) { Store.lang = v }
     var onChange: (() -> Unit)? = null
 
     private val main = Handler(Looper.getMainLooper())

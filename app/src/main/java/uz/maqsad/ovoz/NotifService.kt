@@ -67,7 +67,16 @@ class NotifService : NotificationListenerService() {
                         val t = Text.norm(a.title?.toString() ?: "")
                         if (t.isNotEmpty() && t.contains(label)) {
                             try {
-                                a.actionIntent.send()
+                                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                                    // Android 14: fondan ekran ochishga ruxsatni ochiq berish shart
+                                    val opts = android.app.ActivityOptions.makeBasic()
+                                        .setPendingIntentBackgroundActivityStartMode(
+                                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                                        ).toBundle()
+                                    a.actionIntent.send(inst, 0, null, null, null, null, opts)
+                                } else {
+                                    a.actionIntent.send()
+                                }
                                 return true
                             } catch (e: PendingIntent.CanceledException) {
                                 // keyingisini sinaymiz

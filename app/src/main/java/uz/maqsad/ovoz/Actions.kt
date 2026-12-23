@@ -342,16 +342,50 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         "qongiroqni tugatish", "tugatish", "uzish", "aramayi bitir", "kapat", "end"
     )
 
+    private val ANSWER_UI = listOf(
+        "answer", "accept", "javob berish", "kotarish", "ответить", "принять", "cevapla"
+    )
+
+    /** Suhbat boshlanganmi: faqat shunda «ko'tarildi» deymiz. */
+    private fun inCall(): Boolean {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
+    }
+
+    /** Usullarni navbat bilan sinaydi va har safar natijani tekshiradi. */
     private fun answerCall(): String {
-        // Telegram/WhatsApp/telefon bildirishnomasidagi "Javob berish" tugmasi.
-        if (NotifService.fireCallAction(ANSWER_LABELS)) return "Qo'ng'iroq ko'tarildi"
-        if (android.os.Build.VERSION.SDK_INT < 26) return "Bu Android versiyasida ovoz bilan ko'tarib bo'lmaydi"
-        if (ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
-            return "Ruxsat kerak: ilovada «1. Ruxsatlar» tugmasini bosing."
+        if (inCall()) return "Suhbat allaqachon boshlangan"
+        val steps = listOf<Pair<String, () -> Boolean>>(
+            "bildirishnoma" to { NotifService.fireCallAction(ANSWER_LABELS) },
+            "tizim" to {
+                if (android.os.Build.VERSION.SDK_INT >= 26 &&
+                    ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    (ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).acceptRingingCall()
+                    true
+                } else false
+            },
+            "ekran" to { VoiceAccessibilityService.instance?.clickAny(ANSWER_UI, true) == true },
+            "garnitura" to { mediaKey(KeyEvent.KEYCODE_HEADSETHOOK); true }
+        )
+        fun attempt(i: Int) {
+            if (inCall()) {
+                Bus.addLine("    → Qo'ng'iroq ko'tarildi")
+                speak(Tr.t("Qo'ng'iroq ko'tarildi"))
+                return
+            }
+            if (i >= steps.size) {
+                Bus.addLine("    → Ko'tarib bo'lmadi")
+                speak(Tr.t("Ko'tarib bo'lmadi. Qo'lda ko'taring"))
+                return
+            }
+            val sent = try { steps[i].second() } catch (e: Exception) { false }
+            Bus.addLine("    usul «${steps[i].first}»: " + if (sent) "yuborildi" else "mavjud emas")
+            main.postDelayed({ attempt(i + 1) }, if (sent) 1500L else 0L)
         }
-        val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-        tm.acceptRingingCall()
-        return "Qo'ng'iroq ko'tarildi"
+        spokeThisTurn = true
+        attempt(0)
+        return "Ko'tarishga urinyapman"
     }
 
     /** Qo'ng'iroqni rad etadi yoki suhbatni uzadi: telefon, Telegram, WhatsApp. */
