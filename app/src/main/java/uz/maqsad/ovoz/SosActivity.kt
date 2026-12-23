@@ -58,7 +58,7 @@ class SosActivity : Activity() {
         content.addView(tv("1. Sizning ismingiz (xabarda ko'rinadi)", true))
         nameEdit = EditText(this).apply {
             setText(Store.myName)
-            hint = "Masalan: Maqsadbek"
+            hint = Tr.t("Masalan: Maqsadbek")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.MUTED)
@@ -79,7 +79,7 @@ class SosActivity : Activity() {
             )
         )
         tokenEdit = EditText(this).apply {
-            hint = "Bot tokeni"
+            hint = Tr.t("Bot tokeni")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.MUTED)
@@ -153,7 +153,7 @@ class SosActivity : Activity() {
     }
 
     private fun setStatus(s: String) {
-        runOnUiThread { if (::status.isInitialized) status.text = s }
+        runOnUiThread { if (::status.isInitialized) status.text = Tr.t(s) }
     }
 
     private fun saveToken() {

@@ -3,6 +3,7 @@ package uz.maqsad.ovoz
 /** Ekran yozuvlari va javoblar tarjimasi. Jadvalda yo'q matn o'zbekcha qoladi. */
 object Tr {
     private val ru = mapOf(
+        "Hali sozlanmagan. Bosing." to "Ещё не настроено. Нажмите.",
         "Ovozli yordamchi" to "Голосовой помощник",
         "Ovoz bilan telefonni boshqaring" to "Управляйте телефоном голосом",
         "⚠ Sozlash tugallanmagan. Bosing va davom eting" to "⚠ Настройка не завершена. Нажмите и продолжите",
@@ -65,8 +66,118 @@ object Tr {
         "Bildirishnomalar" to "Уведомления",
         "Tezkor sozlamalar" to "Быстрые настройки",
         "Skrinshot olindi" to "Скриншот сделан",
-        "Brauzer ochilmadi" to "Браузер не открылся"
+        "Brauzer ochilmadi" to "Браузер не открылся",
+        "Ovoz" to "Голос",
+        "Xabarlar" to "Сообщения",
+        "O'rgatish" to "Обучение",
+        "Ko'rinish" to "Внешний вид",
+        "← Orqaga" to "← Назад",
+        "✓ tayyor" to "✓ готово",
+        "⚠ tugallanmagan" to "⚠ не завершено",
+        "1. Chaqiruv so'zi" to "1. Слово активации",
+        "Chaqiruv so'zini almashtirish: Oy ↔ Klod (Claude)" to "Сменить слово активации: Oy ↔ Klod (Claude)",
+        "2. Javob ovozi" to "2. Голос ответов",
+        "Tanlangan: avtomatik" to "Выбран: автоматически",
+        "Avtomatik (standart)" to "Автоматически (стандартный)",
+        "Ovoz avtomatik bo'ldi." to "Голос выбирается автоматически.",
+        "Ovoz dvigateli tayyorlanmoqda..." to "Готовится голосовой движок...",
+        "Mos ovoz topilmadi. Telefonda «Распознавание и синтез речи» (Google) o'rnatilganini tekshiring." to "Подходящий голос не найден. Проверьте, установлены ли «Распознавание и синтез речи» (Google).",
+        "Bosing: ovoz eshitiladi va tanlanadi. Turkcha ovozlar o'zbek matnini yaxshi o'qiydi." to "Нажмите, чтобы прослушать и выбрать голос.",
+        "3. Faqat mening ovozim" to "3. Только мой голос",
+        "Shovqinli joyda boshqalar gapi buyruq bo'lib qolmasligi uchun. Faqat VOSK rejimida ishlaydi. «Yordam», «men xavfsizman», qo'ng'iroqni ko'tarish/rad etish har kimning ovozida ham ishlaydi. Birinchi marta ~15 MB qo'shimcha model yuklanadi (internet kerak)." to "Чтобы чужая речь в шумном месте не стала командой. Работает только с VOSK. Помощь, «я в безопасности», приём и сброс звонка работают с любым голосом. В первый раз загружается ~15 МБ (нужен интернет).",
+        "Ovoz izimni qayta o'rgatish" to "Заново записать мой голос",
+        "Ovoz izimni o'rgatish (6 ta gap)" to "Записать мой голос (6 фраз)",
+        "«Faqat mening ovozim»: YOQILGAN" to "«Только мой голос»: ВКЛЮЧЕНО",
+        "«Faqat mening ovozim»: o'chirilgan" to "«Только мой голос»: выключено",
+        "Sezgirlik: qattiq (bosib o'zgartiring)" to "Чувствительность: строгая (нажмите)",
+        "Sezgirlik: o'rta (bosib o'zgartiring)" to "Чувствительность: средняя (нажмите)",
+        "Sezgirlik: yumshoq (bosib o'zgartiring)" to "Чувствительность: мягкая (нажмите)",
+        "Sizni tanimasa — «yumshoq»; boshqalarni ham o'tkazsa — «qattiq». Jurnalda «ovoz masofasi» ko'rinadi." to "Не узнаёт вас — «мягкая»; пропускает других — «строгая».",
+        "Ovoz izini o'chirish" to "Удалить образец голоса",
+        "Ovoz izi o'chirildi." to "Образец голоса удалён.",
+        "Ovoz izi uchun vaqtincha VOSK ishlatiladi (internet orqali model yuklanadi)." to "Для записи голоса временно используется VOSK (модель загрузится из интернета).",
+        "Avval asosiy ekranda «1. Ruxsatlar» ni bosing (mikrofon)." to "Сначала дайте разрешение на микрофон.",
+        "Boshlandi. Ilova aytadi: 6 ta uzunroq gap ayting. Jurnalda ✎ qatorlari chiqadi." to "Начато. Произнесите 6 длинных фраз. В журнале появятся строки ✎.",
+        "Ruxsatlar" to "Разрешения",
+        "Tayyorlash" to "Настройка",
+        "✓ Hammasi tayyor! Endi ilovadan bemalol foydalanishingiz mumkin." to "✓ Всё готово! Можно пользоваться приложением.",
+        "Agar «Maxsus imkoniyatlar» yoki «Bildirishnomalar» kulrang bo'lsa, quyidagini bosib, «Cheklangan sozlamalarga ruxsat berish» ni yoqing." to "Если «Спец. возможности» или «Уведомления» серые, нажмите ниже и включите «Разрешить ограниченные настройки».",
+        "Cheklangan sozlamalar (ilova ma'lumoti)" to "Ограниченные настройки (о приложении)",
+        "«Yordam» desangiz: 8 soniya ichida «yo'q» demasangiz, kontaktlarga SMS (joylashuv bilan) ketadi, Telegram bot orqali joylashuv yuboriladi, birinchi kontaktga Telegram qo'ng'irog'i boshlanadi. Keyin 5 daqiqada bir marta, 3 marta yangi joylashuv ketadi. «Men xavfsizman» desangiz to'xtaydi." to "Если скажете «помогите» и за 8 секунд не скажете «нет», контактам уйдёт SMS с геолокацией, бот отправит местоположение и начнётся звонок в Telegram первому контакту. Затем 3 раза, раз в 5 минут, уйдёт новая геолокация. Остановить: «я в безопасности».",
+        "1. Sizning ismingiz (xabarda ko'rinadi)" to "1. Ваше имя (видно в сообщении)",
+        "Masalan: Maqsadbek" to "Например: Максадбек",
+        "Ismni saqlash" to "Сохранить имя",
+        "Ism saqlandi." to "Имя сохранено.",
+        "2. Telegram bot" to "2. Telegram-бот",
+        "✓ Bot tokeni saqlangan. Yangi token kiritsangiz, almashadi." to "✓ Токен сохранён. Новый токен заменит его.",
+        "Bot tokenini BotFather bergan. Uni faqat shu yerga kiriting (hech kimga yubormang)." to "Токен выдаёт BotFather. Вводите его только здесь и никому не отправляйте.",
+        "Bot tokeni" to "Токен бота",
+        "Tokenni saqlash va tekshirish" to "Сохранить и проверить токен",
+        "Xabar oladigan har bir odam botga kirib «Start» ni bosgan bo'lishi kerak. Keyin pastdagi tugmani bosing." to "Каждый получатель должен нажать «Start» в боте. Затем нажмите кнопку ниже.",
+        "Ulangan odamlarni yangilash" to "Обновить список людей",
+        "Hozircha hech kim yo'q." to "Пока никого нет.",
+        "★ birinchi kontaktga Telegram qo'ng'irog'i qilinadi." to "★ Первому контакту будет звонок в Telegram.",
+        "10 ta to'ldi. Avval bittasini o'chiring." to "Уже 10. Сначала удалите один.",
+        "Kontaktlar ilovasi ochilmadi." to "Приложение контактов не открылось.",
+        "4. Sinov" to "4. Проверка",
+        "Sinov xabari (faqat Telegram bot orqali)" to "Тестовое сообщение (только через бота)",
+        "Orqaga" to "Назад",
+        "Token noto'g'ri ko'rinadi (raqamlar:harflar shaklida bo'lishi kerak)." to "Токен выглядит неверно (нужно цифры:буквы).",
+        "Tekshirilmoqda..." to "Проверяю...",
+        "Token ishlamadi. Internetni va tokenni tekshiring." to "Токен не работает. Проверьте интернет и токен.",
+        "Avval bot tokenini saqlang." to "Сначала сохраните токен.",
+        "Qidirilmoqda..." to "Ищу...",
+        "Hech kim topilmadi. Odam botga kirib «Start» bosganini tekshiring." to "Никого не найдено. Проверьте, нажал ли человек «Start».",
+        "Avval token kiriting va «Ulangan odamlarni yangilash» ni bosing." to "Сначала введите токен и обновите список людей.",
+        "Joylashuv aniqlanmoqda..." to "Определяю местоположение...",
+        "Qo'shib bo'lmadi (raqam noto'g'ri yoki 10 ta to'lgan)." to "Не удалось добавить (неверный номер или уже 10).",
+        "Tozalash" to "Очистить",
+        "Noto'g'ri tushunilgan qatorni (• yoki ·) bosing va nima demoqchi bo'lganingizni tanlang: ilova o'rganadi." to "Нажмите на неверно распознанную строку (• или ·) и выберите, что вы хотели сказать.",
+        "Hozircha bo'sh." to "Пока пусто.",
+        "O'rgandim. Keyingi ishga tushirishda to'liq kuchga kiradi." to "Запомнил. Заработает полностью после перезапуска.",
+        "Bekor" to "Отмена"
     )
 
-    fun t(s: String): String = if (Store.lang == "ru") ru[s] ?: s else s
+    /** O'zgaruvchili matnlar: {} o'rniga son yoki nom keladi. Uzunroq qolip birinchi tekshiriladi. */
+    private val templates: List<Pair<Regex, String>> = listOf(
+        "Chaqiruv rejimi (avval «{}» deng)" to "Режим активации (сначала скажите «{}»)",
+        "{} kontakt, {} Telegram" to "Контактов: {}, Telegram: {}",
+        "«{}» va buyruqlarni o'z talaffuzimga o'rgatish" to "Обучить «{}» и командам под моё произношение",
+        "{} ta" to "{} шт.",
+        "Hozir: «{}». Chaqiruv rejimi yoqilganda shu so'zni aytasiz. Tanlagandan keyin asosiy ekrandagi «O'rgatish» ni bosib, o'z talaffuzingizni o'rgating (model «Klod» ni birdan tushunmasligi mumkin)." to "Сейчас: «{}». В режиме активации произносите это слово. После выбора обучите своё произношение (модель может не сразу понимать «Klod»).",
+        "Tanlangan: {}" to "Выбран: {}",
+        "Tanlandi: {}" to "Выбрано: {}",
+        "Bu ovozni ishlatib bo'lmadi: {}" to "Этот голос не работает: {}",
+        "Qayta ishga tushirib bo'lmadi: {}" to "Не удалось перезапустить: {}",
+        "Boshlab bo'lmadi: {}" to "Не удалось начать: {}",
+        "Xush kelibsiz! Yana {} ta qadam qoldi. Har birini bosing." to "Добро пожаловать! Осталось шагов: {}. Нажмите на каждый.",
+        "Telegram'da xabar oladiganlar ({}/10):" to "Получатели в Telegram ({}/10):",
+        "3. SMS va qo'ng'iroq kontaktlari ({}/10)" to "3. Контакты для SMS и звонков ({}/10)",
+        "Kontakt qo'shish ({}/10)" to "Добавить контакт ({}/10)",
+        "✓ Bot ulandi: @{}" to "✓ Бот подключён: @{}",
+        "Topildi: {}, yangi qo'shildi: {}" to "Найдено: {}, добавлено: {}",
+        "Sinov: {}/{} ga yuborildi" to "Проверка: отправлено {}/{}",
+        "Sinov: {}/{} ga yuborildi (joylashuvsiz)" to "Проверка: отправлено {}/{} (без геолокации)",
+        "Qo'shildi: {}" to "Добавлен: {}",
+        "Kontaktni o'qib bo'lmadi: {}" to "Не удалось прочитать контакт: {}",
+        "Eshitilgan: «{}». Aslida nima dedingiz?" to "Распознано: «{}». Что вы сказали на самом деле?"
+    ).sortedByDescending { it.first.length }.map { (uz, rus) ->
+        Regex(uz.split("{}").joinToString("(.*?)") { Regex.escape(it) }, RegexOption.DOT_MATCHES_ALL) to rus
+    }
+
+    fun t(s: String): String {
+        if (Store.lang != "ru") return s
+        ru[s]?.let { return it }
+        for ((re, out) in templates) {
+            val m = re.matchEntire(s) ?: continue
+            val parts = out.split("{}")
+            return buildString {
+                parts.forEachIndexed { i, p ->
+                    append(p)
+                    if (i < parts.lastIndex) append(m.groupValues.getOrElse(i + 1) { "" })
+                }
+            }
+        }
+        return s
+    }
 }

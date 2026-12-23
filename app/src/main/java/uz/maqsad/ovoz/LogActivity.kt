@@ -102,7 +102,7 @@ class LogActivity : Activity() {
         val labels = items.map { if (it.wake) "«${it.prompt}» (chaqiruv so'zi)" else it.prompt }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Eshitilgan: «$heard». Aslida nima dedingiz?")
+            .setTitle(Tr.t("Eshitilgan: «$heard». Aslida nima dedingiz?"))
             .setItems(labels) { _, which ->
                 val item = items[which]
                 for (w in heard.lowercase().split(Regex("\\s+"))) if (w.isNotBlank()) Store.addRaw(w)
@@ -114,9 +114,9 @@ class LogActivity : Activity() {
                     val body = if (wi >= 0 && wi < tk.size - 1) tk.drop(wi + 1) else tk
                     Store.addAlias(body.joinToString(" "), item.canon)
                 }
-                Toast.makeText(this, "O'rgandim. Keyingi ishga tushirishda to'liq kuchga kiradi.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, Tr.t("O'rgandim. Keyingi ishga tushirishda to'liq kuchga kiradi."), Toast.LENGTH_LONG).show()
             }
-            .setNegativeButton("Bekor", null)
+            .setNegativeButton(Tr.t("Bekor"), null)
             .show()
     }
 }

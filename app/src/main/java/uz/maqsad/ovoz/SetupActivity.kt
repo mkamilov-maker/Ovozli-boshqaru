@@ -84,9 +84,9 @@ class SetupActivity : Activity() {
             val card = Ui.card(this)
             card.isClickable = true
             card.setOnClickListener { s.act() }
-            card.contentDescription = "${i + 1}-qadam. ${s.title}. " + (if (s.ok) "Tayyor." else "Hali sozlanmagan. Bosing.")
+            card.contentDescription = "${i + 1}. ${Tr.t(s.title)}. " + Tr.t(if (s.ok) "Tayyor." else "Hali sozlanmagan. Bosing.")
             val mark = if (s.ok) "✓" else "✗"
-            card.addView(Ui.label(this, "$mark  ${i + 1}. ${s.title}", 18f, if (s.ok) Ui.GREEN else Ui.TEXT, true))
+            card.addView(Ui.label(this, "$mark  ${i + 1}. ${Tr.t(s.title)}", 18f, if (s.ok) Ui.GREEN else Ui.TEXT, true))
             card.addView(Ui.label(this, s.why, 14f, Ui.MUTED))
             box.addView(card)
         }
