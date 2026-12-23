@@ -208,10 +208,25 @@ class VoiceService : Service(), RecognitionListener {
         }
     }
 
+    /** Google hozir «Klod»dan keyingi buyruq uchun yoqilganmi. */
+    private var gOnce = false
+    private var saidReady = false
+
+    private fun guardMode() = useGoogle() && Store.wakeEnabled
+
+    private fun wakeToGoogle() {
+        gOnce = true
+        stopSpeech()
+        beep()
+        armedUntil = SystemClock.elapsedRealtime() + 8000L
+        startGoogle()
+    }
+
     private fun startListeningFlow() {
         stopSpeech()
         stopGoogle()
-        if (useGoogle()) {
+        // Google + chaqiruv rejimi: Vosk navbatchi (musiqani to'xtatmaydi), Google faqat chaqirilganda.
+        if (useGoogle() && (gOnce || !Store.wakeEnabled)) {
             startGoogle()
             return
         }
@@ -270,7 +285,15 @@ class VoiceService : Service(), RecognitionListener {
                 onFinal = { fr, g -> main.post { onMicFinal(fr, g) } },
                 onPartial = { p ->
                     val t = runCatching { JSONObject(p).optString("partial") }.getOrNull()
-                    if (!t.isNullOrBlank()) Bus.updateStatus("... $t")
+                    if (!t.isNullOrBlank()) {
+                        Bus.updateStatus("... $t")
+                        // «Klod» eshitilishi bilan darhol Google'ni yoqamiz.
+                        main.post {
+                            if (speech != null && guardMode() && !gOnce && !inSpecial() &&
+                                Resolver.wakeEnd(CommandParser.tokens(t)) >= 0
+                            ) wakeToGoogle()
+                        }
+                    }
                 },
                 onFail = { msg ->
                     main.post {
@@ -301,7 +324,8 @@ class VoiceService : Service(), RecognitionListener {
         } else if (pendingSos) {
             pendingSos = false
             startSos()
-        } else if (Store.blindMode) {
+        } else if (Store.blindMode && !saidReady) {
+            saidReady = true
             actions.speak(Say.ready(lang))
         }
     }
@@ -328,7 +352,7 @@ class VoiceService : Service(), RecognitionListener {
             r.setRecognitionListener(googleListener)
             gRec = r
             Bus.updateStatus("Eshityapman (Google)... " + if (Store.wakeEnabled) "avval «${Store.wakeWord}» deng" else "gapiring")
-            if (pendingTeach || pendingSos || Store.blindMode) {
+            if (!guardMode() && (pendingTeach || pendingSos || Store.blindMode)) {
                 afterStart()
                 main.postDelayed(gListen, 300)
             } else {
@@ -353,6 +377,12 @@ class VoiceService : Service(), RecognitionListener {
     private fun googleListenOnce() {
         val r = gRec ?: return
         if (stopped || gPaused) return
+        // Buyruq bajarildi yoki vaqt tugadi: yana navbatchi rejimga qaytamiz.
+        if (guardMode() && gOnce && !inSpecial() && !armPending && SystemClock.elapsedRealtime() >= armedUntil) {
+            gOnce = false
+            startListeningFlow()
+            return
+        }
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag())
@@ -462,6 +492,8 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun stopAll() {
         stopped = true
+        gOnce = false
+        saidReady = false
         stopSpeech()
         stopGoogle()
         Bus.updateRunning(false)
@@ -649,6 +681,12 @@ class VoiceService : Service(), RecognitionListener {
     private fun handleUtterance(text: String, conf: Double) {
         val tk = CommandParser.tokens(text)
         if (tk.isEmpty()) return
+
+        // Navbatchi rejim: faqat chaqiruv so'zi (yoki jiringlayotgan qo'ng'iroq buyrug'i) qabul qilinadi.
+        if (guardMode() && !gOnce && !inSpecial() && SystemClock.elapsedRealtime() >= ringingUntil) {
+            if (Resolver.wakeEnd(tk) >= 0) wakeToGoogle()
+            return
+        }
 
         if (teaching) {
             onTeachSample(text, tk)
