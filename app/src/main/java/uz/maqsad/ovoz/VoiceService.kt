@@ -131,6 +131,9 @@ class VoiceService : Service(), RecognitionListener {
             }
         }
         actions.onSpeaking = { speaking ->
+            speakingNow = speaking
+            main.removeCallbacks(speakingGuard)
+            if (speaking) main.postDelayed(speakingGuard, 60000)
             speech?.setPause(speaking)
             if (gRec != null) {
                 gPaused = speaking
@@ -147,13 +150,15 @@ class VoiceService : Service(), RecognitionListener {
         }
         stopped = false
         forceVosk = false
+        gOnce = false
+        clearWake()
         if (intent?.action == ACTION_TEACH) pendingTeach = true
         if (intent?.action == ACTION_SOS) pendingSos = true
         if (intent?.action == ACTION_ENROLL) {
             pendingEnroll = true
             forceVosk = true // ovoz izi faqat Vosk bilan olinadi
         }
-        lang = intent?.getStringExtra(EXTRA_LANG) ?: lang
+        lang = intent?.getStringExtra(EXTRA_LANG) ?: Store.lang
         Bus.lang = lang
         try {
             startForegroundCompat()
@@ -181,13 +186,13 @@ class VoiceService : Service(), RecognitionListener {
             this, 1, Intent(this, VoiceService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
-        b.setContentTitle("Ovozli boshqaruv eshityapti")
-            .setContentText("Buyruq ayting. To'xtatish uchun «To'xtatish» ni bosing.")
+        b.setContentTitle(Tr.t("Ovozli boshqaruv eshityapti"))
+            .setContentText(Tr.t("Buyruq ayting. To'xtatish uchun «To'xtatish» ni bosing."))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(open)
             .addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_media_pause), "To'xtatish", stopPi
+                    Icon.createWithResource(this, android.R.drawable.ic_media_pause), Tr.t("To'xtatish"), stopPi
                 ).build()
             )
         val n = b.build()
@@ -211,10 +216,98 @@ class VoiceService : Service(), RecognitionListener {
     /** Google hozir «Klod»dan keyingi buyruq uchun yoqilganmi. */
     private var gOnce = false
     private var saidReady = false
+    private var speakingNow = false
+    // Ovoz tugagani haqida xabar kelmasa, bir daqiqadan keyin mikrofonni qayta ochamiz.
+    private val speakingGuard = Runnable {
+        speakingNow = false
+        speech?.setPause(false)
+        if (gRec != null) {
+            gPaused = false
+            main.postDelayed(gListen, 300)
+        }
+    }
+
+    // Baland musiqada Vosk gap tugaganini sezmasligi mumkin: «Klod» 2,5 soniya osilib qolsa, Google'ni yoqamiz.
+    private var wakeWaiting = false
+    private val wakeTimeout = Runnable {
+        wakeWaiting = false
+        if (!stopped && guardMode() && !gOnce && !inSpecial()) wakeToGoogle()
+    }
+
+    private fun watchWake(partial: String) {
+        if (speech == null || wakeWaiting || speakingNow || !guardMode() || gOnce || inSpecial()) return
+        if (Resolver.wakeEnd(CommandParser.tokens(partial)) >= 0) {
+            wakeWaiting = true
+            main.postDelayed(wakeTimeout, 2500)
+        }
+    }
+
+    private fun clearWake() {
+        wakeWaiting = false
+        main.removeCallbacks(wakeTimeout)
+    }
+
+    /** Navbatchi Vosk: «Klod, keyingi» kabi qisqa buyruqni o'zi bajaradi (musiqa to'xtamaydi). */
+    private fun onGuard(freeJson: String, gram: String, free: String) {
+        var woke = false
+        for (text in listOf(gram, free)) {
+            val tk = CommandParser.tokens(text)
+            val wi = Resolver.wakeEnd(tk)
+            if (wi < 0) continue
+            woke = true
+            val rest = tk.drop(wi + 1).joinToString(" ")
+            if (rest.isBlank() || !Resolver.isClosed(CommandParser.parse(Resolver.resolve(rest)))) continue
+            if (!speakerOk(freeJson, rest)) { clearWake(); return }
+            clearWake()
+            Bus.addLine("• $text")
+            runCommand(rest, 1.0)
+            // Buyruq davomida yana so'rov kerak bo'lsa (javob, tasdiq, SOS), Google tinglaydi.
+            // Faqat diktovka va tasdiqda Google kerak; SOS va o'rgatish Vosk'da qoladi.
+            if ((dictateCb != null || confirmCb != null) && !gOnce) {
+                gOnce = true
+                stopSpeech()
+                startGoogle()
+            }
+            return
+        }
+        if (woke && speakerOk(freeJson, free.ifBlank { gram })) {
+            clearWake()
+            wakeToGoogle()
+        } else {
+            clearWake()
+        }
+    }
+
+    /** Musiqa buyrug'i: avval Google mikrofonni bo'shatadi, pleer o'ziga kelgach buyruq yuboriladi. */
+    private fun isMedia(c: Cmd) =
+        c == Cmd.Next || c == Cmd.Prev || c == Cmd.Pause || c == Cmd.Play || c is Cmd.Seek ||
+            c == Cmd.SwipeNext || c == Cmd.SwipePrev
+
+    private fun runMedia(cmd: Cmd) {
+        val viaGoogle = gRec != null
+        if (viaGoogle) {
+            gOnce = false
+            armedUntil = 0
+            stopGoogle()
+            if (guardMode()) startListeningFlow()
+        }
+        main.postDelayed({
+            if (stopped) return@postDelayed
+            actions.spokeThisTurn = false
+            val r = actions.run(cmd)
+            Bus.addLine("    → $r")
+            // Muvaffaqiyatda jim turamiz (musiqa bo'linmasin), muammo bo'lsa aytamiz.
+            if (speakOn() && !actions.spokeThisTurn && (Say.looksFailed(r) || r.length > 40)) {
+                actions.speak(Say.reply(lang, r))
+            }
+            if (viaGoogle && !guardMode()) main.postDelayed({ if (!stopped) startListeningFlow() }, 2000)
+        }, if (viaGoogle) 900L else 0L)
+    }
 
     private fun guardMode() = useGoogle() && Store.wakeEnabled
 
     private fun wakeToGoogle() {
+        clearWake()
         gOnce = true
         stopSpeech()
         beep()
@@ -287,12 +380,7 @@ class VoiceService : Service(), RecognitionListener {
                     val t = runCatching { JSONObject(p).optString("partial") }.getOrNull()
                     if (!t.isNullOrBlank()) {
                         Bus.updateStatus("... $t")
-                        // «Klod» eshitilishi bilan darhol Google'ni yoqamiz.
-                        main.post {
-                            if (speech != null && guardMode() && !gOnce && !inSpecial() &&
-                                Resolver.wakeEnd(CommandParser.tokens(t)) >= 0
-                            ) wakeToGoogle()
-                        }
+                        main.post { watchWake(t) }
                     }
                 },
                 onFail = { msg ->
@@ -302,7 +390,7 @@ class VoiceService : Service(), RecognitionListener {
                     }
                 },
                 spk = if (needSpk()) spkModel else null
-            ).also { it.start() }
+            ).also { it.setPause(speakingNow); it.start() }
             Bus.updateStatus(
                 if (Store.wakeEnabled) "Eshityapman... avval «${Store.wakeWord}» deng" else "Eshityapman... gapiring"
             )
@@ -340,7 +428,7 @@ class VoiceService : Service(), RecognitionListener {
     private fun startGoogle() {
         try {
             gErrors = 0
-            gPaused = false
+            gPaused = speakingNow
             val gSvc = android.content.ComponentName(
                 "com.google.android.googlequicksearchbox",
                 "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
@@ -443,11 +531,11 @@ class VoiceService : Service(), RecognitionListener {
                         if (CommandParser.parse(Resolver.resolve(rest)) != Cmd.Unknown) { pick = k; break }
                     }
                 }
-                // Google bahosi ko'pincha past yoki bo'sh keladi: shu sabab bilan buyruqni tashlamaymiz.
+                // Google bahosi ko'pincha bo'sh (0) keladi. Faqat chaqiruvsiz rejimda juda past bahoni to'samiz.
                 val raw = scores?.getOrNull(pick)?.toDouble() ?: 1.0
-                Bus.addLine("  (Google bahosi: $raw)")
-                val conf = 1.0
-                if (list.size > 1 && !inSpecial()) {
+                val noisy = !Store.wakeEnabled && !inSpecial() && raw > 0.0 && raw < 0.15
+                val conf = if (noisy) raw else 1.0
+                if (list.size > 1 && !inSpecial() && CommandParser.parse(Resolver.resolve(list[pick])) == Cmd.Unknown) {
                     Bus.addLine("  (variantlar: " + list.take(4).joinToString(" | ") + ")")
                 }
                 handleUtterance(list[pick], conf)
@@ -494,6 +582,9 @@ class VoiceService : Service(), RecognitionListener {
         stopped = true
         gOnce = false
         saidReady = false
+        speakingNow = false
+        main.removeCallbacks(speakingGuard)
+        clearWake()
         stopSpeech()
         stopGoogle()
         Bus.updateRunning(false)
@@ -503,6 +594,7 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     override fun onDestroy() {
+        clearWake()
         NotifService.onIncomingCall = null
         NotifService.onNewMessage = null
         clearSpecial()
@@ -598,6 +690,10 @@ class VoiceService : Service(), RecognitionListener {
             return
         }
         val gtClean = gt.replace("[unk]", " ").trim().replace(Regex("\\s+"), " ")
+        if (guardMode() && !gOnce && !inSpecial() && SystemClock.elapsedRealtime() >= ringingUntil) {
+            onGuard(freeJson, gtClean, ft)
+            return
+        }
         if (trustGrammar(gtClean)) {
             if (!speakerOk(freeJson, gtClean)) return
             if (ft.isNotBlank() && ft != gtClean) Bus.addLine("  (erkin: $ft)")
@@ -875,12 +971,15 @@ class VoiceService : Service(), RecognitionListener {
             }
             else -> {}
         }
+        if (isMedia(cmd)) {
+            runMedia(cmd)
+            return
+        }
         actions.spokeThisTurn = false
         val r = actions.run(cmd)
         Bus.addLine("    → $r")
         if (speakOn() && !actions.spokeThisTurn) actions.speak(Say.reply(lang, r))
-        val repeatable = cmd == Cmd.VolUp || cmd == Cmd.VolDown || cmd == Cmd.Next ||
-            cmd == Cmd.Prev || cmd == Cmd.SwipeNext || cmd == Cmd.SwipePrev
+        val repeatable = cmd == Cmd.VolUp || cmd == Cmd.VolDown
         if (repeatable && Store.wakeEnabled) {
             // Ketma-ket takrorlash uchun oyna yana ochiq qoladi.
             if (actions.spokeThisTurn) armPending = true

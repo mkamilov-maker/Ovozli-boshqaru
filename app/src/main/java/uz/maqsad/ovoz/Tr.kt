@@ -3,6 +3,50 @@ package uz.maqsad.ovoz
 /** Ekran yozuvlari va javoblar tarjimasi. Jadvalda yo'q matn o'zbekcha qoladi. */
 object Tr {
     private val ru = mapOf(
+        "ochiq" to "ясно",
+        "asosan ochiq" to "в основном ясно",
+        "bulutli" to "облачно",
+        "tumanli" to "туман",
+        "mayda yomg'ir" to "морось",
+        "yomg'ir" to "дождь",
+        "qor" to "снег",
+        "jala" to "ливень",
+        "momaqaldiroq" to "гроза",
+        "o'zgaruvchan" to "переменная погода",
+        "Ovozli boshqaruv eshityapti" to "Голосовое управление слушает",
+        "Buyruq ayting. To'xtatish uchun «To'xtatish» ni bosing." to "Скажите команду. Для остановки нажмите «Остановить».",
+        "To'xtatish" to "Остановить",
+        "Ko'rishingiz qiyinmi?" to "У вас проблемы со зрением?",
+        "Ha, ko'r rejimi" to "Да, режим для незрячих",
+        "Yo'q, oddiy" to "Нет, обычный",
+        "Ko'zi ko'rmaydiganlar rejimida ekran oddiy va qora bo'ladi." to "В режиме для незрячих экран простой и чёрный, приложение говорит само.",
+        "Keyin Sozlamalar → Ko'rinish bo'limida o'zgartirish mumkin." to "Изменить можно в Настройках.",
+        "Ob-havo olinmoqda..." to "Получаю погоду...",
+        "Internet yo'q yoki ob-havo xizmati javob bermadi" to "Нет интернета или служба погоды не отвечает",
+        "Namoz vaqtlari olinmoqda..." to "Получаю время намаза...",
+        "Internet yo'q yoki xizmat javob bermadi" to "Нет интернета или служба не отвечает",
+        "Kurs olinmoqda..." to "Получаю курс...",
+        "Internet yo'q yoki Markaziy bank xizmati javob bermadi" to "Нет интернета или сайт Центробанка не отвечает",
+        "Kurs topilmadi" to "Курс не найден",
+        "Bomdod" to "Фаджр",
+        "Quyosh chiqishi" to "Восход",
+        "Peshin" to "Зухр",
+        "Asr" to "Аср",
+        "Shom" to "Магриб",
+        "Xufton" to "Иша",
+        "Dollar" to "Доллар",
+        "Yevro" to "Евро",
+        "Rubl" to "Рубль",
+        "so'm" to "сумов",
+        "O'n soniya qoldi" to "Осталось десять секунд",
+        "Dam olish tugadi. Keyingi setga tayyorlaning" to "Отдых окончен. Готовьтесь к следующему подходу",
+        "Setlar nolga tushirildi" to "Подходы обнулены",
+        "Yozuvlar yo'q" to "Заметок нет",
+        "Yozuvlar o'chirildi" to "Заметки удалены",
+        "Ayting, yozib qo'yaman" to "Говорите, я запишу",
+        "Aniqlayman" to "Определяю",
+        "Joylashuvni aniqlab bo'lmadi. Joylashuv yoqilganini tekshiring" to "Не удалось определить место. Проверьте, включена ли геолокация",
+        "Manzilni aytib bo'lmadi (internet kerak). Havola jurnalda" to "Не удалось назвать адрес (нужен интернет). Ссылка в журнале",
         "Hali sozlanmagan. Bosing." to "Ещё не настроено. Нажмите.",
         "Ovozli yordamchi" to "Голосовой помощник",
         "Ovoz bilan telefonni boshqaring" to "Управляйте телефоном голосом",
@@ -140,6 +184,22 @@ object Tr {
 
     /** O'zgaruvchili matnlar: {} o'rniga son yoki nom keladi. Uzunroq qolip birinchi tekshiriladi. */
     private val templates: List<Pair<Regex, String>> = listOf(
+        "Til: {}. O'zgartirish uchun bosing" to "Язык: {}. Нажмите, чтобы изменить",
+        "Hozir {} daraja, {}. Bugun {} dan {} gacha. Yog'ingarchilik {} foiz. Shamol soatiga {} kilometr." to "Сейчас {} градусов, {}. Сегодня от {} до {}. Осадки {} процентов. Ветер {} км в час.",
+        "Hozir {} daraja, {}. Bugun {} dan {} gacha. Yog'ingarchilik {} foiz. Shamol soatiga {} kilometr. Joylashuv topilmadi, Urganch uchun." to "Сейчас {} градусов, {}. Сегодня от {} до {}. Осадки {} процентов. Ветер {} км в час. Местоположение не найдено, данные для Ургенча.",
+        "{}. Keyingisi: {}." to "{}. Следующий: {}.",
+        "{} Joylashuv topilmadi, Urganch uchun." to "{} Местоположение не найдено, данные для Ургенча.",
+        "Markaziy bank kursi: {}" to "Курс Центробанка: {}",
+        "Dam olish {} daqiqa" to "Отдых {} мин",
+        "Dam olish {} soniya" to "Отдых {} секунд",
+        "Dam olish: {} soniya" to "Отдых: {} секунд",
+        "Tamom. {} ta" to "Готово. {} раз",
+        "Sanayman: {} ta (to'xtatish uchun «to'xta» deng)" to "Считаю: {} раз (чтобы остановить, скажите «стоп»)",
+        "Hozir {}-set" to "Сейчас подход {}",
+        "{}-set" to "Подход {}",
+        "Yozuvlar soni {}" to "Заметок: {}",
+        "Yozuvlar: {}" to "Заметки: {}",
+        "Siz taxminan shu yerdasiz: {}" to "Вы примерно здесь: {}",
         "Chaqiruv rejimi (avval «{}» deng)" to "Режим активации (сначала скажите «{}»)",
         "{} kontakt, {} Telegram" to "Контактов: {}, Telegram: {}",
         "«{}» va buyruqlarni o'z talaffuzimga o'rgatish" to "Обучить «{}» и командам под моё произношение",
@@ -174,7 +234,7 @@ object Tr {
             return buildString {
                 parts.forEachIndexed { i, p ->
                     append(p)
-                    if (i < parts.lastIndex) append(m.groupValues.getOrElse(i + 1) { "" })
+                    if (i < parts.lastIndex) append(t(m.groupValues.getOrElse(i + 1) { "" }))
                 }
             }
         }

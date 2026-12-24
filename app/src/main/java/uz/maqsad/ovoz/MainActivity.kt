@@ -66,17 +66,17 @@ class MainActivity : Activity() {
     private fun askFirstRun() {
         Store.firstRunDone = true
         AlertDialog.Builder(this)
-            .setTitle("Ko'rishingiz qiyinmi?")
+            .setTitle(Tr.t("Ko'rishingiz qiyinmi?"))
             .setMessage(
-                "Ko'zi ko'rmaydiganlar rejimida ekran oddiy va qora bo'ladi, ilova o'zi gapiradi va hamma narsani ovozda boshqarasiz. " +
-                    "Keyin Sozlamalar → Ko'rinish bo'limida o'zgartirish mumkin."
+                Tr.t("Ko'zi ko'rmaydiganlar rejimida ekran oddiy va qora bo'ladi.") + " " +
+                    Tr.t("Keyin Sozlamalar → Ko'rinish bo'limida o'zgartirish mumkin.")
             )
-            .setPositiveButton("Ha, ko'r rejimi") { _, _ ->
+            .setPositiveButton(Tr.t("Ha, ko'r rejimi")) { _, _ ->
                 Store.blindMode = true
                 build()
                 render()
             }
-            .setNegativeButton("Yo'q, oddiy") { _, _ -> }
+            .setNegativeButton(Tr.t("Yo'q, oddiy")) { _, _ -> }
             .setCancelable(false)
             .show()
     }
@@ -243,12 +243,11 @@ class MainActivity : Activity() {
             else -> "● Eshityapti"
         }
         langChip?.text = (Bus.lang).uppercase() + " ▾"
-        langChip?.contentDescription = "Til: ${langNames[Bus.lang]}. O'zgartirish uchun bosing"
+        langChip?.contentDescription = Tr.t("Til: ${langNames[Bus.lang]}. O'zgartirish uchun bosing")
 
         micOuter?.background = Ui.shape((color and 0x00FFFFFF) or 0x33000000, 0, this, true)
         micInner?.background = Ui.shape(color, 0, this, true)
-        micInner?.contentDescription =
-            if (running) "Eshitishni to'xtatish. Hozir eshityapti" else "Eshitishni boshlash. Hozir o'chiq"
+        micInner?.contentDescription = Tr.t(if (running) "Eshitishni to'xtatish. Hozir eshityapti" else "Eshitishni boshlash. Hozir o'chiq")
         statusPill?.text = Tr.t(stateWord)
         statusPill?.background = Ui.shape((color and 0x00FFFFFF) or 0x55000000, 20, this)
         statusDetail?.text = Tr.t(st)
@@ -257,8 +256,7 @@ class MainActivity : Activity() {
         lastText?.text = if (last.isEmpty()) Tr.t("Salom! Mikrofonni bosing va buyruq bering.") else last.joinToString("\n")
 
         mainBtnBlind?.text = Tr.t(if (running) "ESHITISHNI\nTO'XTATISH" else "ESHITISHNI\nBOSHLASH")
-        mainBtnBlind?.contentDescription =
-            if (running) "Eshitishni to'xtatish tugmasi. Hozir eshityapti" else "Eshitishni boshlash tugmasi. Hozir o'chiq"
+        mainBtnBlind?.contentDescription = Tr.t(if (running) "Eshitishni to'xtatish tugmasi. Hozir eshityapti" else "Eshitishni boshlash tugmasi. Hozir o'chiq")
 
         banner?.visibility = if (Perms.allOk(this)) View.GONE else View.VISIBLE
     }

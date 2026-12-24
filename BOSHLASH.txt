@@ -1,7 +1,12 @@
-OVOZLI BOSHQARUV 2.2
+OVOZLI BOSHQARUV 2.5
 
-Yuklash: zip ichidagi "app" papkasini GitHub'ga yuklang (eskisini almashtiring), Actions'da yashil ✓ ni kuting, APK'ni eskisining ustiga o'rnating.
-1.7 dan 2.1 gacha hamma narsa shu zip ichida.
+Yuklash: "app" papkasini GitHub'ga yuklang, Actions'da yashil belgini kuting, APK'ni eskisining ustiga o'rnating.
+
+YANGI (2.5)
+- Vosk navbatchi: "Klod, keyingi" kabi qisqa buyruqni o'zi bajaradi. Faqat "Klod" desangiz, signaldan keyin Google tinglaydi.
+- Musiqa buyruqlari Google mikrofonni bo'shatgandan keyin yuboriladi.
+- Qo'ng'iroq: ekran va garnitura usullari faqat jiringlayotganda ishlaydi.
+- Ruscha javoblar kengaytirildi.
 
 YANGI (2.2)
 

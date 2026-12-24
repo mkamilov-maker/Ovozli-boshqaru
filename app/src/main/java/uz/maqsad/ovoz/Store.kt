@@ -19,7 +19,7 @@ object Store {
     private val defaultWake = setOf(
         "oy", "hoy", "oyy", "jarvis", "djarvis", "jarvic", "charvis", "jarvi", "carvis",
         "xarvis", "jarviz", "garvis", "yarvis", "jarvus", "jarvas",
-        "klod", "klot", "claude", "cloud", "clou", "klaud", "kloud", "klad", "klaut", "clod", "glod", "kold"
+        "klod", "klot", "claude", "cloud", "clou", "ciloud", "cloude", "klaud", "kloud", "klad", "klaut", "clod", "glod", "kold"
     )
 
     fun init(ctx: Context) {

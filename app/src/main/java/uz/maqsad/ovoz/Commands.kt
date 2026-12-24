@@ -387,6 +387,8 @@ object CommandParser {
         }
 
         // 0x) Eslatma / yozuvlar
+        val plural = setOf("заметки", "yozuvlar", "yozuvlarim", "eslatmalar", "eslatmalarim", "notlar")
+        if (tk.any { it in plural } && tk.all { it in plural || it == "мои" }) return Cmd.NoteRead
         val noteWord = has(tk, "eslatma", "yozuv", "zametk", "заметк", "zapis")
         val quickNote = tk.any { it.startsWith("yozib") } && has(tk, "qoy")
         if (noteWord || quickNote) {
@@ -638,7 +640,7 @@ object CommandParser {
         // 9) Musiqa boshqaruvi
         if (has(tk, "keyingi", "keyinchi", "keyin", "следующ", "дальше", "вперед", "sonraki", "ileri")) return Cmd.Next
         if (has(tk, "orqaga", "oldingi", "avvalgi", "назад", "предыдущ", "прошл", "onceki", "geri")) return Cmd.Prev
-        if (has(tk, "pauza", "toxta", "stop", "стоп", "пауза", "останов", "хватит", "duraklat", "durdur") ||
+        if (has(tk, "pauz", "pouz", "pause", "toxta", "stop", "стоп", "пауз", "останов", "хватит", "duraklat", "durdur") ||
             tk.contains("dur")
         ) return Cmd.Pause
         if (has(tk, "davom", "play", "pley", "продолж", "devam", "oynat")) return Cmd.Play

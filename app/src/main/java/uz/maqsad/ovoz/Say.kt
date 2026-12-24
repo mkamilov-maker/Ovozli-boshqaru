@@ -169,7 +169,7 @@ object Say {
         if (lang == "uz") return clean.take(120)
         if (lang == "ru") {
             val t = Tr.t(clean)
-            if (t != clean) return t.take(160)
+            if (t != clean || clean.any { it in 'а'..'я' }) return t.take(160)
         }
         return if (looksFailed(result)) fail(lang) else ok(lang)
     }

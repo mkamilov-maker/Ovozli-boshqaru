@@ -69,6 +69,11 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                         if (utteranceId == lastId) main.post { onSpeaking?.invoke(false) }
                     }
 
+                    // Ovoz yarmida to'xtatilsa ham mikrofon «jim» bo'lib qolmasin.
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        if (utteranceId == lastId) main.post { onSpeaking?.invoke(false) }
+                    }
+
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
                         if (utteranceId == lastId) main.post { onSpeaking?.invoke(false) }
@@ -96,8 +101,8 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 Cmd.Prev -> prev()
                 Cmd.SwipeNext -> swipe(true)
                 Cmd.SwipePrev -> swipe(false)
-                Cmd.Pause -> if (gymCancel()) "To'xtatildi" else { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); "Pauza" }
-                Cmd.Play -> { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); "Davom" }
+                Cmd.Pause -> if (gymCancel()) "To'xtatildi" else { pausePlayer(); "Pauza" }
+                Cmd.Play -> { player()?.transportControls?.play() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); "Davom" }
                 Cmd.VolUp -> { volume(AudioManager.ADJUST_RAISE); "Ovoz oshirildi" }
                 Cmd.VolDown -> { volume(AudioManager.ADJUST_LOWER); "Ovoz pasaytirildi" }
                 Cmd.NowPlaying -> nowPlaying()
@@ -355,6 +360,8 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
     /** Usullarni navbat bilan sinaydi va har safar natijani tekshiradi. */
     private fun answerCall(): String {
         if (inCall()) return "Suhbat allaqachon boshlangan"
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        fun ringing() = am.mode == AudioManager.MODE_RINGTONE
         val steps = listOf<Pair<String, () -> Boolean>>(
             "bildirishnoma" to { NotifService.fireCallAction(ANSWER_LABELS) },
             "tizim" to {
@@ -365,8 +372,8 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     true
                 } else false
             },
-            "ekran" to { VoiceAccessibilityService.instance?.clickAny(ANSWER_UI, true) == true },
-            "garnitura" to { mediaKey(KeyEvent.KEYCODE_HEADSETHOOK); true }
+            "ekran" to { ringing() && VoiceAccessibilityService.instance?.clickAny(ANSWER_UI, true) == true },
+            "garnitura" to { if (ringing()) { mediaKey(KeyEvent.KEYCODE_HEADSETHOOK); true } else false }
         )
         fun attempt(i: Int) {
             if (inCall()) {
@@ -381,7 +388,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             }
             val sent = try { steps[i].second() } catch (e: Exception) { false }
             Bus.addLine("    usul «${steps[i].first}»: " + if (sent) "yuborildi" else "mavjud emas")
-            main.postDelayed({ attempt(i + 1) }, if (sent) 1500L else 0L)
+            main.postDelayed({ attempt(i + 1) }, if (sent) 3000L else 0L)
         }
         spokeThisTurn = true
         attempt(0)
@@ -511,6 +518,26 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
 
     // ---------- Musiqa, ovoz ----------
 
+    /** Faol pleer (bildirishnomalarga kirish ruxsati bo'lsa), aks holda null. */
+    private fun player(): android.media.session.MediaController? = try {
+        val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        val all = msm.getActiveSessions(ComponentName(ctx, NotifService::class.java))
+        all.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+            ?: all.firstOrNull()
+    } catch (e: SecurityException) {
+        null
+    }
+
+    private fun pausePlayer() {
+        val p = player()
+        if (p != null) p.transportControls.pause() else mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        // Pleer o'zi qayta davom etib ketsa, yana bir marta to'xtatamiz.
+        main.postDelayed({
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (am.isMusicActive) mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        }, 1500)
+    }
+
     private fun mediaKey(code: Int) {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
@@ -527,14 +554,14 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
     private fun next(): String {
         if (isScrollApp()) return swipe(true)
         youtubeStep(true)?.let { return it }
-        mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+        player()?.transportControls?.skipToNext() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
         return "Keyingi"
     }
 
     private fun prev(): String {
         if (isScrollApp()) return swipe(false)
         youtubeStep(false)?.let { return it }
-        mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        player()?.transportControls?.skipToPrevious() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         return "Orqaga"
     }
 
@@ -1059,8 +1086,8 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                 val hhmm = t.getString(k).take(5)
                 val hh = hhmm.substringBefore(":").toInt()
                 val mm = hhmm.substringAfter(":").toInt()
-                parts.add("$uz $hh:${"%02d".format(mm)}")
-                if (next == null && hh * 60 + mm > nowMin && k != "Sunrise") next = "$uz $hh:${"%02d".format(mm)}"
+                parts.add("${Tr.t(uz)} $hh:${"%02d".format(mm)}")
+                if (next == null && hh * 60 + mm > nowMin && k != "Sunrise") next = "${Tr.t(uz)} $hh:${"%02d".format(mm)}"
             }
             parts.joinToString(", ") + "." + (if (next != null) " Keyingisi: $next." else "") +
                 if (exact) "" else " Joylashuv topilmadi, Urganch uchun."
@@ -1080,7 +1107,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     val o = arr.getJSONObject(i)
                     if (o.optString("Ccy") == w) {
                         val rate = o.optString("Rate").toDoubleOrNull() ?: continue
-                        parts.add("${names[w]} ${Math.round(rate)} so'm")
+                        parts.add("${Tr.t(names[w].orEmpty())} ${Math.round(rate)} ${Tr.t("so'm")}")
                     }
                 }
             }
@@ -1248,7 +1275,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
     fun speakSeq(items: List<String>, gapMs: Long = 1000): Boolean {
         val t = tts ?: return false
         val conv = prep() ?: return false
-        val clean = items.filter { it.isNotBlank() }
+        val clean = items.filter { it.isNotBlank() }.map { Tr.t(it) }
         if (clean.isEmpty()) return false
         spokeThisTurn = true
         lastSpoken = clean.joinToString(". ")
