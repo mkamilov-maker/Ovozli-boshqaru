@@ -3,6 +3,8 @@ package uz.maqsad.ovoz
 /** Ekran yozuvlari va javoblar tarjimasi. Jadvalda yo'q matn o'zbekcha qoladi. */
 object Tr {
     private val ru = mapOf(
+        "Eshityapman... gapiring" to "Слушаю... говорите",
+        "Eshityapman (Google)... gapiring" to "Слушаю (Google)... говорите",
         "ochiq" to "ясно",
         "asosan ochiq" to "в основном ясно",
         "bulutli" to "облачно",
@@ -184,6 +186,8 @@ object Tr {
 
     /** O'zgaruvchili matnlar: {} o'rniga son yoki nom keladi. Uzunroq qolip birinchi tekshiriladi. */
     private val templates: List<Pair<Regex, String>> = listOf(
+        "Eshityapman... avval «{}» deng" to "Слушаю... сначала скажите «{}»",
+        "Eshityapman (Google)... avval «{}» deng" to "Слушаю (Google)... сначала скажите «{}»",
         "Til: {}. O'zgartirish uchun bosing" to "Язык: {}. Нажмите, чтобы изменить",
         "Hozir {} daraja, {}. Bugun {} dan {} gacha. Yog'ingarchilik {} foiz. Shamol soatiga {} kilometr." to "Сейчас {} градусов, {}. Сегодня от {} до {}. Осадки {} процентов. Ветер {} км в час.",
         "Hozir {} daraja, {}. Bugun {} dan {} gacha. Yog'ingarchilik {} foiz. Shamol soatiga {} kilometr. Joylashuv topilmadi, Urganch uchun." to "Сейчас {} градусов, {}. Сегодня от {} до {}. Осадки {} процентов. Ветер {} км в час. Местоположение не найдено, данные для Ургенча.",

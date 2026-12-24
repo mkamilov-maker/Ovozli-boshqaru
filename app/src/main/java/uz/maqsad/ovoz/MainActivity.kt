@@ -25,6 +25,7 @@ class MainActivity : Activity() {
 
     private var builtBlind = false
     private var builtBig = false
+    private var builtLang = ""
     private var pendingStart = false
     private var autoStarted = false
 
@@ -48,7 +49,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (builtBlind != Store.blindMode || builtBig != Store.bigText) build()
+        if (builtBlind != Store.blindMode || builtBig != Store.bigText || builtLang != Store.lang) build()
         Bus.onChange = { render() }
         render()
         // Ko'r rejimida ilova ochilishi bilan o'zi eshitishni boshlaydi.
@@ -86,6 +87,7 @@ class MainActivity : Activity() {
     private fun build() {
         builtBlind = Store.blindMode
         builtBig = Store.bigText
+        builtLang = Store.lang
         micOuter = null
         micInner = null
         statusPill = null
