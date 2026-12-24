@@ -1,0 +1,9 @@
+2.7 — o'zgarishlar
+- applicationId va original app/debug.keystore saqlandi; versionCode 26, versionName 2.7.
+- MicLoop: takroriy start bloklandi, recognizer worker tugagach yopiladi, non-blocking audio read.
+- Spk.mean: bo'sh va turli o'lchamli ro'yxat uchun aniq tekshiruv.
+- Gradle root va GitHub Actions qo'shildi. JDK 17, Gradle 8.7, SDK 34.
+
+GitHub: ZIP ichidagi BARCHA fayllarni, jumladan .github va app/debug.keystore ni yuklang. Actions > Build APK > Run workflow yoki push. Artifact ovoz-2.7-debug ichida APK.
+Yangilash: avvalgi APK bilan applicationId va imzo bir xil bo'lsagina ustiga o'rnatiladi. Original debug.keystore aynan avvalgi APK imzosiga mosligi tekshirilmagan. Mos kelmasa eski ilovani o'chirmang: ma'lumotlar yo'qolishi mumkin. Avvalgi imzo kaliti bilan qayta build kerak.
+Build va real telefon sinovi bu yerda bajarilmagan. Android ruxsatlari va qurilma cheklovlari saqlanadi.

@@ -45,31 +45,52 @@ class MicLoop(
     private var closed = false
     private var thread: Thread? = null
 
+    @Synchronized
     fun start() {
+        if (closed || thread != null) return
         running = true
-        thread = Thread { loop() }.also { it.start() }
+        thread = Thread {
+            try {
+                loop()
+            } finally {
+                closeRecognizers()
+            }
+        }.also { it.start() }
     }
 
     fun setPause(p: Boolean) {
         paused = p
     }
 
-    fun stop() {
-        running = false
-        try {
-            thread?.join(1500)
-        } catch (e: InterruptedException) {
-            // e'tiborsiz
-        }
-        thread = null
-        if (!closed) {
-            closed = true
-            runCatching { free.close() }
-            runCatching { gram?.close() }
-        }
+    // Faqat worker tugagach yoki hali boshlanmaganda yopiladi.
+    @Synchronized
+    private fun closeRecognizers() {
+        if (closed) return
+        closed = true
+        runCatching { free.close() }
+        runCatching { gram?.close() }
     }
 
-    fun shutdown() {}
+    fun stop() {
+        val worker: Thread?
+        synchronized(this) {
+            running = false
+            worker = thread
+            if (worker == null) {
+                closeRecognizers()
+                return
+            }
+        }
+        if (worker === Thread.currentThread()) return
+        // Recognizer va model yopilishidan oldin worker tugashini kutamiz.
+        var interrupted = false
+        while (worker!!.isAlive) {
+            try { worker.join() } catch (_: InterruptedException) { interrupted = true }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
+    }
+
+    fun shutdown() = stop()
 
     private fun loop() {
         var rec: AudioRecord? = null
@@ -117,12 +138,12 @@ class MicLoop(
                     rec.startRecording()
                     wasPaused = false
                 }
-                val n = rec.read(buf, 0, buf.size)
+                val n = rec.read(buf, 0, buf.size, AudioRecord.READ_NON_BLOCKING)
                 if (n < 0) {
-                    onFail("Mikrofon o'qishda xato ($n)")
+                    if (running) onFail("Mikrofon o'qishda xato ($n)")
                     return
                 }
-                if (n == 0) continue
+                if (n == 0) { Thread.sleep(10); continue }
 
                 if (gain != 1f) {
                     for (i in 0 until n) {
@@ -156,7 +177,7 @@ class MicLoop(
                 }
             }
         } catch (e: Exception) {
-            onFail("Eshitishda xato: ${e.javaClass.simpleName}: ${e.message}")
+            if (running) onFail("Eshitishda xato: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             for (e in effects) runCatching { e.release() }
             runCatching { rec?.stop() }

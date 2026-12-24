@@ -43,7 +43,9 @@ object Spk {
 
     /** Har bir vektorni birlikka keltirib, o'rtachasini oladi. */
     fun mean(list: List<FloatArray>): FloatArray {
+        require(list.isNotEmpty()) { "Ovoz namunalari bo'sh" }
         val n = list[0].size
+        require(n > 0 && list.all { it.size == n }) { "Ovoz vektorlari o'lchami mos emas" }
         val out = FloatArray(n)
         for (v in list) {
             val nv = norm(v)
