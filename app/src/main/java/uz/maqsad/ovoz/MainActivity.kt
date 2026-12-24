@@ -254,7 +254,7 @@ class MainActivity : Activity() {
         statusPill?.background = Ui.shape((color and 0x00FFFFFF) or 0x55000000, 20, this)
         statusDetail?.text = Tr.t(st)
 
-        val last = Bus.lines.takeLast(3)
+        val last = Bus.lines.takeLast(3).map { Tr.t(it) }
         lastText?.text = if (last.isEmpty()) Tr.t("Salom! Mikrofonni bosing va buyruq bering.") else last.joinToString("\n")
 
         mainBtnBlind?.text = Tr.t(if (running) "ESHITISHNI\nTO'XTATISH" else "ESHITISHNI\nBOSHLASH")

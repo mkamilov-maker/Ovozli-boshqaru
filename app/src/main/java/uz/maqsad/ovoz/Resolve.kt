@@ -58,7 +58,7 @@ object Resolver {
     /** Vosk'ga beriladigan cheklangan so'zlar ro'yxati (JSON). */
     fun grammarJson(lang: String): String {
         val words = LinkedHashSet<String>()
-        words.addAll(when (lang) { "ru" -> grammarRu; "tr" -> grammarTr; else -> grammarUz })
+        words.addAll(when (lang) { "ru" -> grammarRu + RuPhrases.words; "tr" -> grammarTr; else -> grammarUz })
         words.addAll(extraWords)
         for (w in Store.wakeSet()) words.add(w)
         // O'rgatilgan variantlar: model sizning talaffuzingizni qanday eshitgan bo'lsa, o'sha so'zlar.
@@ -90,6 +90,8 @@ object Resolver {
         val tk = CommandParser.tokens(text)
         if (tk.isEmpty()) return ""
         val al = Store.aliases()
+        // o'rgatilgan ibora bo'lmasa, tayyor ruscha aytilishlardan qidiramiz
+        if (al[tk.joinToString(" ")] == null) RuPhrases.canon(tk)?.let { return it }
 
         // 1) butun ibora o'rgatilgan bo'lsa
         al[tk.joinToString(" ")]?.let { return it }

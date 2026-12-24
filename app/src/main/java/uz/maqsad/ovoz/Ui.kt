@@ -76,6 +76,7 @@ object Ui {
         onClick: () -> Unit
     ): Button = Button(ctx).apply {
         this.text = Tr.t(text)
+        setPadding(dp(ctx, 4), paddingTop, dp(ctx, 4), paddingBottom)
         isAllCaps = false
         textSize = sp(16f)
         setTextColor(textColor)

@@ -3,6 +3,10 @@ package uz.maqsad.ovoz
 /** Ekran yozuvlari va javoblar tarjimasi. Jadvalda yo'q matn o'zbekcha qoladi. */
 object Tr {
     private val ru = mapOf(
+        "● Eshityapti" to "● Слушает",
+        "○ O'chiq" to "○ Выключено",
+        "◌ Tayyorlanmoqda" to "◌ Подготовка",
+        "— Bildirishnoma kuzatuvchisi ulandi —" to "— Доступ к уведомлениям подключён —",
         "Eshityapman... gapiring" to "Слушаю... говорите",
         "Eshityapman (Google)... gapiring" to "Слушаю (Google)... говорите",
         "ochiq" to "ясно",

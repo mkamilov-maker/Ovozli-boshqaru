@@ -1,4 +1,6 @@
-OVOZLI BOSHQARUV 2.5
+OVOZLI BOSHQARUV 2.6
+
+2.6: ruscha buyruqlarning ko'p aytilishlari qo'shildi, bir nechta yozuv tarjima qilindi.
 
 Yuklash: "app" papkasini GitHub'ga yuklang, Actions'da yashil belgini kuting, APK'ni eskisining ustiga o'rnating.
 
