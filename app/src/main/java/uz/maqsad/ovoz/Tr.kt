@@ -3,6 +3,12 @@ package uz.maqsad.ovoz
 /** Ekran yozuvlari va javoblar tarjimasi. Jadvalda yo'q matn o'zbekcha qoladi. */
 object Tr {
     private val ru = mapOf(
+        "Ha" to "Да",
+        "Yo'q" to "Нет",
+        "U favqulodda holatda joylashuvingizni oladi." to "В экстренном случае он получит ваше местоположение.",
+        "Kontaktlarga «xavfsizman» deb SMS yuboraymi?" to "Отправить контактам SMS «я в безопасности»?",
+        "Android 14 dan boshlab ilovani yopib bo'lmaydi. Oxirgi ilovalardan o'zingiz yoping" to "На Android 14 и новее приложения закрыть нельзя. Закройте в недавних",
+        "Android 14 dan boshlab ilovalarni yopib bo'lmaydi. Oxirgi ilovalardan o'zingiz yoping" to "На Android 14 и новее приложения закрыть нельзя. Закройте в недавних",
         "Sekinroq gapiraman" to "Буду говорить медленнее",
         "Tezroq gapiraman" to "Буду говорить быстрее",
         "Takrorlaydigan gap yo'q" to "Нечего повторить",
@@ -224,6 +230,9 @@ object Tr {
 
     /** O'zgaruvchili matnlar: {} o'rniga son yoki nom keladi. Uzunroq qolip birinchi tekshiriladi. */
     private val templates: List<Pair<Regex, String>> = listOf(
+        "{} ga qo'ng'iroq qilaymi?" to "Позвонить {}?",
+        "{} ga {} orqali qo'ng'iroq qilaymi?" to "Позвонить {} через {}?",
+        "{} SOS ro'yxatiga qo'shilsinmi?" to "Добавить {} в список SOS?",
         "{} soat" to "{} ч",
         "{} daqiqa" to "{} мин",
         "{} soniya" to "{} сек",

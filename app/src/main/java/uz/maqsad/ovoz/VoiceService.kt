@@ -133,6 +133,7 @@ class VoiceService : Service(), RecognitionListener {
                 }
             }
         }
+        actions.confirmAsk = { question, action -> askYesNo(question, action) }
         actions.onSpeaking = { speaking ->
             speakingNow = speaking
             main.removeCallbacks(speakingGuard)
@@ -156,7 +157,7 @@ class VoiceService : Service(), RecognitionListener {
         gOnce = false
         clearWake()
         if (intent?.action == ACTION_TEACH) pendingTeach = true
-        if (intent?.action == ACTION_SOS) pendingSos = true
+        if (intent?.action == ACTION_SOS) main.postDelayed({ if (!stopped) startSos() }, 800)
         if (intent?.action == ACTION_ENROLL) {
             pendingEnroll = true
             forceVosk = true // ovoz izi faqat Vosk bilan olinadi
@@ -341,7 +342,12 @@ class VoiceService : Service(), RecognitionListener {
             try {
                 val dir = ModelManager.ensure(this, requested) { Bus.updateStatus(it) }
                 Bus.updateStatus("Model xotiraga yuklanmoqda...")
-                val m = Model(dir.absolutePath)
+                val m = try {
+                    Model(dir.absolutePath)
+                } catch (e: Exception) {
+                    dir.deleteRecursively() // buzuq model keyingi safar qayta yuklanadi
+                    throw e
+                }
                 var sm: org.vosk.SpeakerModel? = null
                 if (needSpk()) {
                     try {
@@ -967,7 +973,8 @@ class VoiceService : Service(), RecognitionListener {
             }
             Cmd.Safe -> {
                 Bus.addLine("    → men xavfsizman")
-                sendSafe()
+                if (sosRunnable != null || sosUpdateRunnable != null) sendSafe()
+                else askYesNo("Kontaktlarga «xavfsizman» deb SMS yuboraymi?") { sendSafe() }
                 return
             }
             is Cmd.SetSos -> {
@@ -1012,6 +1019,15 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     /** Oxirgi xabarga ovoz bilan javob: avval matnni aytasiz, keyin "ha" deb tasdiqlaysiz. */
+    private fun askYesNo(question: String, action: () -> Unit) {
+        Bus.addLine("    → $question")
+        confirmCb = { yes ->
+            if (yes) action() else actions.speak(Say.cancelled(lang))
+        }
+        armSpecialTimer(15000)
+        actions.speak(Tr.t(question))
+    }
+
     private fun startReply() {
         val m = NotifService.recent.lastOrNull { it.reply != null }
         if (m == null) {
@@ -1129,6 +1145,8 @@ class VoiceService : Service(), RecognitionListener {
         if (Store.myName.isNotBlank()) sb.append(" (").append(Store.myName).append(")")
         sb.append(". ")
         if (loc != null) {
+            val at = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.US).format(java.util.Date(loc.time))
+            sb.append("Aniqlangan vaqt: ").append(at).append(". ")
             sb.append("Joylashuv: ").append(Locator.link(loc))
             if (loc.hasAccuracy()) sb.append(" (taxminan ").append(loc.accuracy.toInt()).append(" m aniqlikda)")
         } else {

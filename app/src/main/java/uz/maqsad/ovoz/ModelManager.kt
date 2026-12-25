@@ -48,6 +48,10 @@ object ModelManager {
             }
         }
 
+        if (total > 0 && zip.length() != total) {
+            zip.delete()
+            throw java.io.IOException("Model to'liq yuklanmadi, qayta urinib ko'ring")
+        }
         progress("Model ochilmoqda...")
         val tmp = File(ctx.filesDir, "unpack-$l")
         tmp.deleteRecursively()

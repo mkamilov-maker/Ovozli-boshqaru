@@ -247,7 +247,13 @@ object CommandParser {
         var total = 0
         var cur = 0
         var curSet = false
+        var half = false
+        if (tk.any { it.startsWith("полчаса") }) return 1800
         for (t in tk) {
+            if (t == "yarim" || t == "пол" || t == "половиной" || t == "buchuk") {
+                half = true
+                continue
+            }
             val n = t.toIntOrNull() ?: nums[t]
             if (n != null) {
                 cur += n
@@ -261,7 +267,8 @@ object CommandParser {
                 else -> null
             }
             if (mult != null) {
-                total += (if (curSet) cur else 1) * mult
+                total += if (half) (if (curSet) cur * mult else 0) + mult / 2 else (if (curSet) cur else 1) * mult
+                half = false
                 cur = 0
                 curSet = false
             }
@@ -290,7 +297,8 @@ object CommandParser {
                 continue
             }
             var v = n
-            if (n >= 20 && n % 10 == 0 && i + 1 < tk.size) {
+            // «o'n besh» = 15, «yigirma bir» = 21 (qo'shimchasiz o'nlikdan keyingi birlik)
+            if (n >= 10 && n % 10 == 0 && i + 1 < tk.size && (tk[i].toIntOrNull() != null || nums[tk[i]] != null)) {
                 val m = numOf(tk[i + 1])
                 if (m != null && m in 1..9) {
                     v = n + m
@@ -323,6 +331,19 @@ object CommandParser {
             t.startsWith("позвон") || t.startsWith("набер") || t == "call" || t == "ara" ||
             t.startsWith("arama") || t == "telefon" || t == "qil" || t == "qilib" ||
             t == "ber" || t == "et" || t == "yap" || t == "video" || t == "видео"
+
+    private val safePhrases = setOf(
+        "men xavfsizman", "xavfsizman", "men xavfsiz", "hammasi yaxshi men xavfsizman",
+        "я в безопасности", "все в порядке я в безопасности", "я уже в безопасности",
+        "ben guvendeyim", "guvendeyim"
+    )
+    private val sosPhrases = setOf(
+        "yordam", "yordam ber", "yordam bering", "yordam kerak", "menga yordam kerak", "menga yordam bering",
+        "sos", "сос", "sos yordam", "помогите", "помогите мне", "спасите", "спасите меня",
+        "мне нужна помощь", "вызови помощь", "imdat"
+    )
+    private val rejectWords = setOf("uz", "uzib", "uzing", "tashla", "tugat", "rad", "сбрось", "сбросить", "отбой", "отклони", "reddet")
+    private val rejectHelpers = setOf("et", "qoy", "qil", "ber", "yubor")
 
     private val cyrToLat = mapOf(
         'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "yo",
@@ -407,7 +428,7 @@ object CommandParser {
         }
 
         // 0w) Sana, ob-havo, namoz, valyuta kursi
-        if (has(tk, "havo", "погод", "hava")) return Cmd.Weather
+        if (tk.any { it.startsWith("havo") && !it.startsWith("havola") } || has(tk, "погод", "hava")) return Cmd.Weather
         if (has(tk, "namoz", "намаз")) return Cmd.Prayer
         if (has(tk, "kurs", "valyut", "dollar", "курс", "валют", "доллар", "yevro", "evro", "euro", "rubl", "рубл")) {
             val code = when {
@@ -488,10 +509,10 @@ object CommandParser {
             val name = tk.filter { t -> skip.none { t.startsWith(it) } && t !in fillers }.joinToString(" ")
             return Cmd.SetSos(name)
         }
-        if (has(tk, "xavfsiz", "безопасн", "guvende")) return Cmd.Safe
-        if (has(tk, "yordam", "помогит", "спасит", "imdat") || tk.contains("sos") || tk.contains("сос")) {
-            return Cmd.Sos
-        }
+        // SOS va «xavfsizman»: faqat butun gap aniq mos kelsa (gap ichidagi so'z ishga tushirmaydi).
+        val whole = tk.filterIndexed { i, t -> i == 0 || t != tk[i - 1] }.joinToString(" ")
+        if (whole in safePhrases) return Cmd.Safe
+        if (whole in sosPhrases) return Cmd.Sos
         val writeVerb = has(tk, "yoz", "напиш", "yaz", "jonat", "yubor", "отправ")
         val isReplyWord = has(tk, "javob", "ответ", "cevap")
         if (writeVerb && (isReplyWord || has(tk, "xabar", "сообщ", "mesaj", "sms", "смс"))) {
@@ -599,7 +620,11 @@ object CommandParser {
         if (!volWord && (has(tk, "kotar", "возьми", "сними", "cevapla") ||
                 (has(tk, "javob") && has(tk, "ber")))
         ) return Cmd.Answer
-        if (tk.contains("rad") || tk.contains("uz") || has(tk, "tashla", "tugat", "отклон", "сброс", "отбой", "reddet", "uzing", "uzib", "uzil", "trubk", "трубк", "gaplashishni")) return Cmd.Reject
+        // «ishni tugatdim» rad etish emas: qisqa aniq buyruq yoki gapda qo'ng'iroq so'zi bo'lishi kerak.
+        val callWord = has(tk, "qongiroq", "звон", "вызов", "trubk", "трубк", "gaplash", "telefon")
+        val bare = tk.all { it in rejectWords || it in rejectHelpers } && tk.any { it in rejectWords }
+        if (!volWord && has(tk, "goshak") && has(tk, "qoy")) return Cmd.Reject
+        if (bare || (callWord && (tk.contains("rad") || tk.contains("uz") || has(tk, "tashla", "tugat", "отклон", "сброс", "отбой", "reddet", "uzing", "uzib", "uzil", "trubk", "трубк", "gaplashishni")))) return Cmd.Reject
 
         // 5) Ekranni qulflash / bosh ekran
         if (has(tk, "blokir", "qulf", "заблок", "kilitle") ||

@@ -187,16 +187,28 @@ class SosActivity : Activity() {
         setStatus("Qidirilmoqda...")
         Thread {
             val found = Bot.discoverChats(t)
-            var added = 0
-            for ((id, name) in found) if (Store.addBotChat(id, name)) added++
             runOnUiThread {
-                build()
-                setStatus(
-                    if (found.isEmpty()) "Hech kim topilmadi. Odam botga kirib «Start» bosganini tekshiring."
-                    else "Topildi: ${found.size}, yangi qo'shildi: $added"
-                )
+                val known = Store.botChats().map { it.id }.toSet()
+                if (found.isEmpty()) setStatus("Hech kim topilmadi. Odam botga kirib «Start» bosganini tekshiring.")
+                else askAdd(found.filter { it.first !in known }, 0)
             }
         }.start()
+    }
+
+    /** Har bir yangi odamni alohida tasdiqlatadi: u joylashuvingizni oladi. */
+    private fun askAdd(list: List<Pair<Long, String>>, i: Int) {
+        if (i >= list.size) {
+            build()
+            return
+        }
+        val (id, name) = list[i]
+        android.app.AlertDialog.Builder(this)
+            .setTitle(Tr.t("$name SOS ro'yxatiga qo'shilsinmi?"))
+            .setMessage(Tr.t("U favqulodda holatda joylashuvingizni oladi."))
+            .setCancelable(false)
+            .setPositiveButton(Tr.t("Ha")) { _, _ -> Store.addBotChat(id, name); askAdd(list, i + 1) }
+            .setNegativeButton(Tr.t("Yo'q")) { _, _ -> askAdd(list, i + 1) }
+            .show()
     }
 
     private fun testBot() {

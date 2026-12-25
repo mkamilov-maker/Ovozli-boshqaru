@@ -198,7 +198,7 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     onDone(false, "WhatsApp topilmadi")
                     return
                 }
-                typeAndSend(text, true, onDone)
+                typeAndSend(text, true, "com.whatsapp", onDone)
             }
             else -> {
                 val uri = Uri.parse("tg://resolve?phone=${intl(number)}")
@@ -206,13 +206,13 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     onDone(false, "Telegram topilmadi")
                     return
                 }
-                typeAndSend(text, false, onDone)
+                typeAndSend(text, false, "org.telegram", onDone)
             }
         }
     }
 
     /** Ochilgan chatda matnni yozib, "yuborish" tugmasini bosadi (bir necha marta urinib). */
-    private fun typeAndSend(text: String, preFilled: Boolean, onDone: (Boolean, String) -> Unit) {
+    private fun typeAndSend(text: String, preFilled: Boolean, pkg: String, onDone: (Boolean, String) -> Unit) {
         if (VoiceAccessibilityService.instance == null) {
             onDone(false, A11Y_MSG)
             return
@@ -224,7 +224,8 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             override fun run() {
                 tries++
                 val svc = VoiceAccessibilityService.instance
-                if (svc != null) {
+                // faqat kerakli messenjer ekranda bo'lsa yozamiz
+                if (svc != null && VoiceAccessibilityService.currentPkg?.startsWith(pkg) == true) {
                     if (!typed) typed = svc.setInputText(text)
                     if (typed && svc.clickSend()) {
                         onDone(true, "Yuborildi. Telefonda tekshirib ko'ring")
@@ -339,12 +340,12 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         "answer", "accept", "javob ber", "kotar", "ответить", "принять", "cevapla", "kabul"
     )
     private val HANGUP_LABELS = listOf(
-        "hang up", "hangup", "end call", "end", "decline", "reject", "завершить", "сбросить",
+        "hang up", "hangup", "end call", "decline", "reject", "завершить", "сбросить",
         "отклонить", "tugat", "uzish", "kapat", "reddet", "bitir"
     )
     private val HANGUP_UI = listOf(
         "end call", "hang up", "завершить звонок", "завершить вызов", "завершить", "сбросить",
-        "qongiroqni tugatish", "tugatish", "uzish", "aramayi bitir", "kapat", "end"
+        "qongiroqni tugatish", "tugatish", "uzish", "aramayi bitir", "kapat"
     )
 
     private val ANSWER_UI = listOf(
@@ -411,7 +412,6 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         if (NotifService.fireCallAction(HANGUP_LABELS)) return "Qo'ng'iroq tugatildi"
         val svc = VoiceAccessibilityService.instance
         if (svc != null && svc.clickAny(HANGUP_UI, true)) return "Qo'ng'iroq tugatildi"
-        if (svc != null && svc.clickAny(HANGUP_UI, false)) return "Qo'ng'iroq tugatildi"
         return "Tugatadigan qo'ng'iroq topilmadi"
     }
 
@@ -471,7 +471,32 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             @Suppress("DEPRECATION")
             val sm: SmsManager = (if (android.os.Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java)
             else SmsManager.getDefault()) ?: return false
-            sm.sendMultipartTextMessage(number, null, sm.divideMessage(text), null, null)
+            val parts = sm.divideMessage(text)
+            val sent = ArrayList<android.app.PendingIntent>()
+            val action = "uz.maqsad.ovoz.SMS_" + System.nanoTime()
+            val app = ctx.applicationContext
+            val tail = number.takeLast(4)
+            val receiver = object : android.content.BroadcastReceiver() {
+                var left = parts.size
+                var failed = false
+                override fun onReceive(c: Context, i: Intent) {
+                    if (resultCode != android.app.Activity.RESULT_OK) failed = true
+                    if (--left > 0) return
+                    Bus.addLine(if (failed) "    → SMS …$tail KETMADI (balans yoki tarmoqni tekshiring)" else "    → SMS …$tail tarmoqqa yuborildi")
+                    runCatching { app.unregisterReceiver(this) }
+                }
+            }
+            val filter = android.content.IntentFilter(action)
+            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else app.registerReceiver(receiver, filter)
+            for (n in parts.indices) {
+                sent.add(
+                    android.app.PendingIntent.getBroadcast(
+                        app, n, Intent(action).setPackage(app.packageName), android.app.PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+            }
+            sm.sendMultipartTextMessage(number, null, parts, sent, null)
             true
         } catch (e: Exception) {
             false
@@ -787,12 +812,18 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             label = m.second
         }
         if (pkg == ctx.packageName) return "O'zimni yopmayman."
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            return "Android 14 dan boshlab ilovani yopib bo'lmaydi. Oxirgi ilovalardan o'zingiz yoping"
+        }
         val foreground = VoiceAccessibilityService.currentPkg == pkg
         killLater(listOf(pkg), foreground)
         return "Yopildi: $label"
     }
 
     private fun closeAll(): String {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            return "Android 14 dan boshlab ilovalarni yopib bo'lmaydi. Oxirgi ilovalardan o'zingiz yoping"
+        }
         val pm = ctx.packageManager
         val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val pkgs = pm.queryIntentActivities(q, 0)
@@ -875,6 +906,9 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         }
     }
 
+    /** Xizmat beradi: savolni aytadi va «ha» desa amalni bajaradi. */
+    var confirmAsk: ((String, () -> Unit) -> Unit)? = null
+
     private fun callPhone(variants: List<Pair<String, Double>>, spoken: String): String {
         val hit = bestPhone(variants) ?: return "Kontakt topilmadi: «$spoken»"
         val canCall = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
@@ -882,8 +916,17 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
             if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL,
             Uri.parse("tel:" + Uri.encode(hit.number))
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val done = if (canCall) "Qo'ng'iroq: ${hit.name}" else "Raqam terildi (yashil tugmani bosing): ${hit.name}"
+        val hint = if (android.provider.Settings.canDrawOverlays(ctx)) "" else
+            ". Ochilmasa, «Boshqa ilovalar ustida» ruxsatini yoqing"
+        val ask = confirmAsk
+        if (hit.score < 0.95 && canCall && ask != null) {
+            spokeThisTurn = true
+            ask("${hit.name} ga qo'ng'iroq qilaymi?") { ctx.startActivity(i) }
+            return "Tasdiq kutilmoqda: ${hit.name}"
+        }
         ctx.startActivity(i)
-        return if (canCall) "Qo'ng'iroq: ${hit.name}" else "Raqam terildi (yashil tugmani bosing): ${hit.name}"
+        return done + hint
     }
 
     /** WhatsApp / Telegram: kontaktga biriktirilgan "qo'ng'iroq" qatori orqali to'g'ridan-to'g'ri chaqiradi. */
@@ -915,6 +958,21 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
                     bestName = n
                 }
             }
+        }
+
+        if (bestId >= 0 && bestScore >= 0.6 && bestScore < 0.95 && confirmAsk != null) {
+            val id = bestId
+            spokeThisTurn = true
+            confirmAsk?.invoke("$bestName ga $appName orqali qo'ng'iroq qilaymi?") {
+                for (p in pkgs) {
+                    val i = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(Uri.parse("content://com.android.contacts/data/$id"), mime)
+                        .setPackage(p)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { ctx.startActivity(i) }.isSuccess) break
+                }
+            }
+            return "Tasdiq kutilmoqda: $bestName"
         }
 
         if (bestId >= 0 && bestScore >= 0.6) {
