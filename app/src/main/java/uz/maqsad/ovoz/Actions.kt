@@ -1255,7 +1255,10 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         val wanted = Store.ttsVoice
         if (wanted.isNotBlank()) {
             try {
-                t.voices?.firstOrNull { it.name == wanted }?.let { t.voice = it }
+                // Saqlangan ovoz faqat tanlangan tilga mos bo'lsa qo'llanadi: aks holda
+                // turkcha ovoz ruscha matndagi sonlarni o'zicha («on bir») o'qiydi.
+                val fits = candidates.map { it.language }
+                t.voices?.firstOrNull { it.name == wanted && it.locale.language in fits }?.let { t.voice = it }
             } catch (e: Exception) {
                 // tanlangan ovoz yo'q bo'lsa, avtomatik ovoz qoladi
             }
