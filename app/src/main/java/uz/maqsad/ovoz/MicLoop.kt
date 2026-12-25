@@ -82,12 +82,13 @@ class MicLoop(
             }
         }
         if (worker === Thread.currentThread()) return
-        // Recognizer va model yopilishidan oldin worker tugashini kutamiz.
-        var interrupted = false
-        while (worker!!.isAlive) {
-            try { worker.join() } catch (_: InterruptedException) { interrupted = true }
+        // Ekran qotmasligi uchun cheklangan kutamiz. Recognizer'larni worker o'zi yopadi,
+        // shuning uchun u kechiksa ham ishlayotgan obyekt yopilib qolmaydi.
+        try {
+            worker?.join(1500)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
-        if (interrupted) Thread.currentThread().interrupt()
     }
 
     fun shutdown() = stop()
@@ -138,7 +139,7 @@ class MicLoop(
                     rec.startRecording()
                     wasPaused = false
                 }
-                val n = rec.read(buf, 0, buf.size, AudioRecord.READ_NON_BLOCKING)
+                val n = rec.read(buf, 0, buf.size)
                 if (n < 0) {
                     if (running) onFail("Mikrofon o'qishda xato ($n)")
                     return
