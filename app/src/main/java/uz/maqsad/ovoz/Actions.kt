@@ -699,9 +699,9 @@ class Actions(private val ctx: Context, private val langProvider: () -> String) 
         val m = (s % 3600) / 60
         val sec = s % 60
         val parts = buildList {
-            if (h > 0) add("$h soat")
-            if (m > 0) add("$m daqiqa")
-            if (sec > 0) add("$sec soniya")
+            if (h > 0) add(Tr.t("$h soat"))
+            if (m > 0) add(Tr.t("$m daqiqa"))
+            if (sec > 0) add(Tr.t("$sec soniya"))
         }
         return "Taymer qo'yildi: ${parts.joinToString(" ")}"
     }

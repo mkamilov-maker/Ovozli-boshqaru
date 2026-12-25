@@ -50,7 +50,10 @@ class VoiceService : Service(), RecognitionListener {
     private var spkModel: org.vosk.SpeakerModel? = null
     private var loadedLang: String? = null
     private var speech: MicLoop? = null
-    private var lang = "uz"
+    // Alohida nusxa saqlanmaydi: javoblar doim tanlangan tilda bo'ladi.
+    private var lang: String
+        get() = Store.lang
+        set(v) { Store.lang = v }
 
     @Volatile
     private var loading = false
@@ -275,6 +278,9 @@ class VoiceService : Service(), RecognitionListener {
             wakeToGoogle()
         } else {
             clearWake()
+            // Tekshirish uchun: navbatchi nima eshitganini Jurnalga yozamiz.
+            val heard = free.ifBlank { gram }
+            if (!woke && heard.isNotBlank()) Bus.addLine("· (navbatchi) $heard")
         }
     }
 

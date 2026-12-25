@@ -61,6 +61,8 @@ object Resolver {
         words.addAll(when (lang) { "ru" -> grammarRu + RuPhrases.words; "tr" -> grammarTr; else -> grammarUz })
         words.addAll(extraWords)
         for (w in Store.wakeSet()) words.add(w)
+        // Ruscha model kirillcha eshitadi: chaqiruv so'zini kirillchada ham beramiz.
+        if (lang == "ru") words.addAll(listOf("клод", "клот", "клауд"))
         // O'rgatilgan variantlar: model sizning talaffuzingizni qanday eshitgan bo'lsa, o'sha so'zlar.
         for (k in Store.aliases().keys) for (w in k.split(" ")) if (w.isNotBlank()) words.add(w)
         words.addAll(Store.rawWords())
